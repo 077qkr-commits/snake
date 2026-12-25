@@ -424,7 +424,7 @@ function sizer(s) {
 function calendar() {
   seg($('c-seg'), S.cal);
   $('c-body').hidden = S.cal !== 'body'; $('c-month').hidden = S.cal !== 'month';
-  if (!sn(S.one)) S.one = '';
+  if (!sn(S.one)) S.one = ''; if (snakes.length === 1) S.one = snakes[0].id; $('filters').hidden = snakes.length < 2; // nobody to choose between
   const one = sn(S.one), key = (c, t) => '<span><b class="' + c + '" style="--c:#fff"></b>' + t + '</span>';
   put($('c-lead'), S.cal === 'month' ? (one ? '색칠한 날짜가 ' + esc(one.name) + ' 냠냠한 날이에요' : key('ate', '냠냠') + key('plan', '다음 냠냠') + key('refused', '밥투정')) : one ? '그림은 ' + esc(one.name) + '의 다른 기록이에요' : '볼록한 곳이 냠냠한 날, X는 밥투정한 날이에요');
   if (S.cal === 'month') month();
@@ -478,8 +478,9 @@ const SOLO = ['무게', '핸들링']; // different for every snake, so never sav
 function record(quiet) {
   if (!sn(S.who)) { S.who = snakes[0]?.id || ''; if (S.who && !S.d.id) fresh(); }
   S.also = S.also.filter(sn); const team = !S.d.id && S.also.length > 1 ? S.also.map(sn) : null; if (team && SOLO.includes(S.kind)) { S.kind = '청소'; S.d = { when: S.keep }; }
-  $('r-who').classList.toggle('bar1', !!team || many());
+  const solo = snakes.length === 1; $('r-who').classList.toggle('bar1', !!team || many() || solo);
   if (team || many()) { const w = team || [sn(S.who)].filter(Boolean); put($('r-who'), w.length ? '<button class="whobar" id="r-find" data-act="find" data-k="who">' + w.slice(0, 3).map((s) => sprite(s, 54)).join('') + '<span>' + esc(some(w.map((s) => s.name), 2)) + '</span><u>바꾸기</u></button>' : ''); }
+  else if (solo) put($('r-who'), '<div class="whobar">' + sprite(snakes[0], 54) + '<span>' + esc(snakes[0].name) + '</span></div>');
   else put($('r-who'), snakes.map((s) => '<button class="tile s" id="w-' + s.id + '" data-act="who" data-id="' + s.id + '" aria-pressed="' + (s.id === S.who) + '">' + sprite(s, 54) + esc(s.name) + '</button>').join(''));
   put($('r-many'), snakes.length > 1 && !team && !many() && !S.d.id ? '<button class="ghost" id="r-multi" data-act="findmany">여러 마리 한 번에 기록하기</button>' : '');
   put($('r-kind'), KINDS.map((k, i) => '<button class="tile"' + (team && SOLO.includes(k) ? ' disabled' : '') + ' id="k-' + i + '" data-act="kind" data-k="' + k + '" aria-pressed="' + (k === S.kind) + '">' + icon(k, 33) + SAY[k] + '</button>').join(''));
