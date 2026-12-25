@@ -16,8 +16,8 @@ const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) && n > 0
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 
 /* ---------- what the numbers rest on ---------- */
-const RAT = ['핑키', '퍼지', '하퍼', '펍', '위닝', '소', '중', '대'].map((n) => ['래트 ' + n]);
-const MOUSE = ['핑키', '퍼지', '하퍼', '소', '중', '대'].map((n) => ['마우스 ' + n]);
+const RAT = ['갓핑키', '핑키', '퍼지', '하퍼', '하퍼(특)', '소', '소(특)', '중', '대', '특대'].map((n) => ['래트 ' + n]);
+const MOUSE = ['갓핑키', '핑키', '퍼지', '하퍼', '소', '중', '대', '특대', '왕특대'].map((n) => ['마우스 ' + n]);
 const OTHER = ['병아리', '메추리'];
 const EGGS = ['핀치알', '메추리알', '달걀'], isEgg = (p) => /(알|달걀)$/.test(p || ''), amount = (p, n) => n + (isEgg(p) ? '개' : '마리');
 const NAMES = { ball: '볼파이톤', hog: '호그노즈', corn: '콘스네이크', rat: '랫스네이크', king: '킹스네이크', milk: '밀크스네이크', boa: '보아', sand: '샌드보아', egg: '에그이터', etc: '그 밖의 뱀' };
@@ -163,7 +163,7 @@ function todo() {
 const xid = (n) => 'x' + [...n].map((c) => c.codePointAt(0).toString(36)).join('-'), PREY = [...RAT.map((x) => x[0]), ...MOUSE.map((x) => x[0]), ...OTHER, ...EGGS].map((n) => [xid(n), n]);
 const left = (k) => k.n - logs.filter((l) => l.kind === '먹이' && l.data.result === 'ate' && l.data.prey === k.prey && (l.at > k.at || l.at === k.at && (l.ts || 0) > (k.ts || 0))).reduce((n, l) => n + (l.data.count || 1), 0);
 // The lunchbox: every size side by side, small to big. A prey name she wrote herself (래트 하퍼) gets its own cell once a snake has eaten it.
-const SIZE = ['핑키', '퍼지', '하퍼', '호퍼', '펍', '위닝', '소', '중', '대'], word = (n) => n.slice(n.indexOf(' ') + 1), rank = (n) => { const i = SIZE.indexOf(word(n)); return i < 0 ? 99 : i; };
+const SIZE = ['갓핑키', '핑키', '퍼지', '하퍼', '호퍼', '펍', '위닝', '하퍼(특)', '소', '소(특)', '중', '대', '특대', '왕특대'], word = (n) => n.slice(n.indexOf(' ') + 1), rank = (n) => { const i = SIZE.indexOf(word(n)); return i < 0 ? 99 : i; };
 function trays() {
   const known = new Set(PREY.map((p) => p[1])), own = [...new Set([...logs.filter((l) => l.kind === '먹이' && l.data.result === 'ate' && l.data.prey).map((l) => l.data.prey), ...stock.map((k) => k.prey)])].filter((n) => !known.has(n)).map((n) => [xid(n), n]);
   const all = [...PREY, ...own], kind = (n) => n.startsWith('래트 ') ? 0 : n.startsWith('마우스 ') ? 1 : isEgg(n) ? 3 : 2, eggs = snakes.some((s) => s.species === 'egg') || own.some((p) => isEgg(p[1])) || stock.some((k) => isEgg(k.prey)) || logs.some((l) => isEgg(l.data.prey));
@@ -177,7 +177,7 @@ const BIRD = ['...####....', '..#yyyy#...', '.#yy#yyy#..', 'kkyyyyyy##.', '.#yyy
 const EGG = ['...........', '....###....', '...#ooo#...', '..#ooooo#..', '..#oosoo#..', '.#ooooooo#.', '.#osooooo#.', '.#oooooso#.', '..#ooooo#..', '...#####...'];
 const preyArt = (p) => isEgg(p) ? [EGG, p === '메추리알' ? { o: '#e9dcc3', s: '#6d4a2f' } : p === '달걀' ? { o: '#f0c79a', s: '#f0c79a' } : { o: '#fffaf0', s: '#fffaf0' }] : /병아리|메추리/.test(p) ? [BIRD, p === '병아리' ? { y: '#f7c948', s: '#e0a526', k: '#e8762c' } : { y: '#b98b5e', s: '#6d4a2f', k: '#8a6a4a' }] : [ART.icon['먹이'], {}];
 const preyIcon = (p, w, x = {}) => { const [rows, pal] = preyArt(p); return '<svg aria-hidden="true" width="' + w + '" height="' + Math.round(w * 10 / 11) + '" viewBox="0 0 11 10" shape-rendering="crispEdges">' + pix(rows, { ...ART.iconPal, ...pal, ...x }) + '</svg>'; };
-const biteArt = (c) => { const k = rank(c.prey), w = isEgg(c.prey) ? { 핀치알: 20, 달걀: 36 }[c.prey] || 27 : c.t === 2 ? 32 : [20, 24, 28, 28, 30, 32, 35, 38, 40][k] || 30; return preyIcon(c.prey, w, c.t > 1 ? {} : k === 0 ? { g: '#f6bdb8', p: '#e58a94' } : c.t === 1 ? { g: '#d3ab82' } : {}); };
+const biteArt = (c) => { const k = rank(c.prey), w = isEgg(c.prey) ? { 핀치알: 20, 달걀: 36 }[c.prey] || 27 : c.t === 2 ? 32 : [18, 21, 24, 28, 28, 29, 30, 31, 33, 35, 37, 39, 41, 42][k] || 30; return preyIcon(c.prey, w, c.t > 1 ? {} : k === 0 || k === 1 ? { g: '#f6bdb8', p: '#e58a94' } : c.t === 1 ? { g: '#d3ab82' } : {}); };
 const total = (cs) => cs.reduce((n, c) => n + c.n, 0), lowText = (c) => esc(c.prey) + ' ' + (c.n < 1 ? '없음' : c.d + '일치');
 function icebar() {
   const ts = trays(), low = ts.flatMap((t) => t[1]).filter((c) => c.low), some = ts.filter(([, cs]) => total(cs));
@@ -201,7 +201,8 @@ function freezer() {
   const ts = trays();
   return '<section class="ice"><p>' + (stock.length ? '먹이면 저절로 줄어요. 밥투정해서 버린 건 칸을 눌러 빼 주세요.' : '칸을 눌러 남은 개수를 넣어 주세요. 그다음부터는 먹이면 저절로 줄어요.') + '</p>'
     + ts.map(([name, cs]) => { const c = cs.find((x) => x.id === S.ice); return '<h2>' + name + '<span>' + total(cs) + (name === '알' ? '개' : '마리') + '</span></h2><div class="tray" style="--n:' + Math.max(5, cs.length > 7 ? Math.ceil(cs.length / 2) : cs.length) + '">' + cs.map((x) => '<button class="cell' + (x.n || x.low ? '' : ' none') + (x.low ? ' low' : '') + '" id="ic-' + x.id + '" data-act="cell" data-id="' + x.id + '" aria-expanded="' + (x === c) + '" aria-label="' + esc(x.prey) + ' ' + amount(x.prey, x.n) + '"><i>' + biteArt(x) + '</i><span>' + esc(x.t < 2 ? word(x.prey) : x.prey) + '</span><b>' + x.n + '</b></button>').join('') + '</div>'
-      + (c ? '<div class="count"><p>' + esc(c.prey) + '<small' + (c.low ? ' class="low"' : '') + '>' + [c.eat.length ? esc(some(c.eat.map(nick))) + '의 냠냠' : '', c.d == null ? '' : c.n ? '약 ' + c.d + '일치' : '텅 비었어요'].filter(Boolean).join(' · ') + '</small></p><button id="ice-sub" data-act="ice" data-n="-1" aria-label="하나 빼기">−</button><input id="ice-n" type="number" inputmode="numeric" min="0" value="' + c.n + '" aria-label="' + esc(c.prey) + ' 남은 개수"><button id="ice-add" data-act="ice" data-n="1" aria-label="하나 넣기">+</button><button id="ice-ten" data-act="ice" data-n="10" aria-label="열 마리 넣기">+10</button></div>' : ''); }).join('') + '</section>';
+      + (c ? '<div class="count"><p>' + esc(c.prey)
+        + '<small' + (c.low ? ' class="low"' : '') + '>' + [c.eat.length ? esc(some(c.eat.map(nick))) + '의 냠냠' : '', c.d == null ? '' : c.n ? '약 ' + c.d + '일치' : '텅 비었어요'].filter(Boolean).join(' · ') + '</small></p><button id="ice-sub" data-act="ice" data-n="-1" aria-label="하나 빼기">−</button><input id="ice-n" type="number" inputmode="numeric" min="0" value="' + c.n + '" aria-label="' + esc(c.prey) + ' 남은 개수"><button id="ice-add" data-act="ice" data-n="1" aria-label="하나 넣기">+</button><button id="ice-ten" data-act="ice" data-n="10" aria-label="열 마리 넣기">+10</button></div>' : ''); }).join('') + '</section>';
 }
 function food() { if (!typing($('food'))) put($('food'), freezer()); }
 const foodToo = () => { if (S.view === 'home' || S.view === 'food') draw(true); };
@@ -498,7 +499,7 @@ function box() {
   const o = status(s), k = S.kind; let h = '';
   if (k === '먹이') {
     const all = [...RAT, ...MOUSE].map((x) => x[0]).concat(OTHER, EGGS), custom = d.other || (d.prey && !all.includes(d.prey));
-    const op = (n, t) => '<option value="' + esc(n) + '"' + (!custom && d.prey === n ? ' selected' : '') + '>' + esc(t || n) + '</option>', gr = (x) => op(x[0], x[0] + (x[1] ? ' (' + x[1] + '~' + x[2] + 'g)' : ''));
+    const op = (n, t) => '<option value="' + esc(n) + '"' + (!custom && d.prey === n ? ' selected' : '') + '>' + esc(t || n) + '</option>', gr = (x) => op(x[0]);
     h += TIP.meal(o, d);
     h += toggle('t-ate', 'dt-ate', d.ate, '냠냠 먹었어요', d.ate ? '' : '끄면 밥투정으로 기록해요', '', s.bg);
     h += toggle('t-reg', 'dt-regurg', d.regurg, '토했어요', d.regurg ? TIP.regurg : '', '', '#d8432f');
