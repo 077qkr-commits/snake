@@ -184,14 +184,19 @@ function icebar() {
   return '<button class="icebar" id="icebar" data-act="go" data-v="food">' + icon('먹이', 30) + '<span>' + (some.length ? some.map(([n, cs]) => n + ' ' + total(cs)).join(' · ') : '냉동 도시락') + '<small' + (low.length ? ' class="low">' + low.slice(0, 2).map(lowText).join(', ') + ', 장 볼 때예요' : '>' + (some.length ? '넉넉해요' : '아직 비어 있어요')) + '</small></span><b>' + (some.length ? '보기' : '채우기') + '</b></button>';
 }
 const HUBSAY = { idle: '저장됐어요', busy: '저장하는 중이에요…', away: '지금은 깃허브에 닿지 않아요. 연결되면 저절로 저장해요.', busyhub: '깃허브가 잠깐 막혔어요. 조금 뒤 다시 저장해요.', key: '열쇠 기한이 끝났거나 지워졌어요. 새 열쇠로 다시 연결해 주세요. 기록은 이 기기에 그대로 있어요.', odd: '깃허브에 있는 기록을 읽지 못했어요. 덮어쓰지 않고 멈춰 뒀어요.' };
+// Saving goes on unseen: the panel stays folded and still, and opens by itself only when the keeper has something to do.
+let hubAs = '', aboutOpen = false;
+const settled = () => { const s = LOCAL.hub.state; if (s !== 'busy' || !hubAs) hubAs = s === 'busy' ? 'idle' : s; return hubAs; };
+const hubBad = () => { const s = settled(); return s === 'key' || s === 'odd' || ((s === 'away' || s === 'busyhub') && LOCAL.hub.last > 0 && Date.now() - LOCAL.hub.last > 864e5); };
 const tools = () => {
-  const H = LOCAL.hub, t = store.get('snake-backup'), on = H.state !== 'off', d = new Date(H.last);
-  return '<div class="tools"><button data-act="care" id="t-care">돌봄 쪽지</button><button data-act="dump" id="t-dump">기록 전체 복사</button><button data-act="add" id="add2">새 식구</button></div><section class="about"><h2>내 기록 지키기</h2>'
-    + (on ? '<p>깃허브 <b>' + esc(H.login) + '</b>에 저절로 저장돼요. ' + (H.state === 'idle' && H.last ? '마지막 저장은 ' + (ymd(d) === today() ? '오늘' : md(ymd(d))) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '이에요.' : HUBSAY[H.state]) + '</p><div>' + (H.state === 'key' ? '<button data-act="hub" id="h-re" class="main">다시 연결하기</button>' : '<button data-act="hubnow" id="h-now">지금 저장하기</button>') + '<button data-act="hubout" id="h-out">연결 끊기</button></div><p>백업 파일이 있으면 불러올 수 있어요.</p><div><button data-act="backup" id="b-out">백업하기</button><button data-act="restore" id="b-in">불러오기</button></div>'
+  const H = LOCAL.hub, t = store.get('snake-backup'), on = H.state !== 'off', d = new Date(H.last), st = settled(), bad = on && hubBad(), open = !on || bad || aboutOpen;
+  return '<div class="tools"><button data-act="care" id="t-care">돌봄 쪽지</button><button data-act="dump" id="t-dump">기록 전체 복사</button><button data-act="add" id="add2">새 식구</button></div><section class="about' + (open ? '' : ' shut') + '">' + (on && !bad ? '<button data-act="hubfold" id="h-fold" aria-expanded="' + open + '">내 기록 지키기<i aria-hidden="true">' + (open ? '접기' : '펼치기') + '</i></button>' : '<h2>내 기록 지키기</h2>')
+    + (!open ? '' : on ? '<p>깃허브 <b>' + esc(H.login) + '</b>에 저절로 저장돼요. ' + (st === 'idle' && H.last ? '마지막 저장은 ' + (ymd(d) === today() ? '오늘' : md(ymd(d))) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '이에요.' : HUBSAY[st]) + '</p><div>' + (st === 'key' ? '<button data-act="hub" id="h-re" class="main">다시 연결하기</button>' : '<button data-act="hubnow" id="h-now">지금 저장하기</button>') + '<button data-act="hubout" id="h-out">연결 끊기</button></div><p>백업 파일이 있으면 불러올 수 있어요.</p><div><button data-act="backup" id="b-out">백업하기</button><button data-act="restore" id="b-in">불러오기</button></div>'
       : '<p>지금은 이 기기의 이 브라우저에만 저장돼요. 브라우저 기록을 지우거나 휴대폰을 바꾸면 사라져요. 깃허브에 연결하면 저절로 저장되고, 다른 기기에서도 이어서 쓸 수 있어요.</p><button data-act="hub" id="h-in" class="main">깃허브에 연결하기</button><p>연결하지 않는다면 가끔 백업해 주세요.' + (t ? ' 마지막 백업은 ' + md(t) + '이에요.' : '') + '</p><div><button data-act="backup" id="b-out">백업하기</button><button data-act="restore" id="b-in">불러오기</button></div>')
     + '<small>기록만 하는 앱이라 먹이나 건강에 대한 조언은 하지 않아요. 아파 보이면 파충류 진료 병원에 가 주세요.</small></section>';
 };
-LOCAL.onhub = () => { if (S.view === 'home') draw(true); };
+let hubWas = '';
+LOCAL.onhub = () => { if (LOCAL.hub.state === 'busy') return; const now = (LOCAL.hub.state === 'off') + '|' + hubBad() + '|' + settled(); const same = now === hubWas; hubWas = now; if (S.view === 'home' && (aboutOpen || (!same && (now.startsWith('true') || hubBad() || $('h-in') || $('h-re') || !$('h-fold'))))) draw(true); };
 function freezer() {
   const ts = trays();
   return '<section class="ice"><p>' + (stock.length ? '먹이면 저절로 줄어요. 밥투정해서 버린 건 칸을 눌러 빼 주세요.' : '칸을 눌러 남은 개수를 넣어 주세요. 그다음부터는 먹이면 저절로 줄어요.') + '</p>'
@@ -697,7 +702,7 @@ function route(to) {
   draw(); if (moved) scrollTo(0, 0);
 }
 const BACKUP = {
-  hub: () => { $('h-key').value = ''; $('h-say').textContent = ''; $('hub').showModal(); }, hubshut: () => $('hub').close(), hubnow: () => LOCAL.hub.sync().then((ok) => toast(ok ? '깃허브에 저장했어요' : '아직 저장하지 못했어요')),
+  hub: () => { $('h-key').value = ''; $('h-say').textContent = ''; $('hub').showModal(); }, hubshut: () => $('hub').close(), hubfold: () => { aboutOpen = !aboutOpen; draw(true); }, hubnow: () => LOCAL.hub.sync().then((ok) => toast(ok ? '깃허브에 저장했어요' : '아직 저장하지 못했어요')),
   hubgo: async () => { const k = $('h-key').value.trim(); if (!/^(gh[a-z]_|github_pat_)\w{20,}$/.test(k)) { $('h-say').textContent = 'ghp_ 로 시작하는 열쇠를 통째로 붙여 넣어 주세요.'; return; } $('h-say').textContent = '연결하는 중이에요…'; try { await LOCAL.hub.connect(k); $('h-key').value = ''; $('hub').close(); toast('깃허브에 연결했어요'); draw(true); } catch (e) { $('h-say').textContent = e.status === 401 ? '깃허브가 이 열쇠를 모른대요. 다시 복사해 주세요.' : e.status === 403 || e.status === 404 ? '이 열쇠로는 저장할 수 없어요. 1번 버튼으로 새로 만들어 주세요.' : e.state === 'odd' ? '깃허브에 있는 예전 기록을 읽지 못했어요. 덮어쓰지 않고 멈췄어요.' : '연결하지 못했어요. 인터넷을 보고 다시 눌러 주세요.'; } },
   hubout: (b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '정말 끊을까요?'; return; } LOCAL.hub.leave(); toast('연결을 끊었어요. 기록은 이 기기와 깃허브에 남아 있어요'); draw(true); },
   backup: () => { store.set('snake-backup', today()); paper('백업하기', JSON.stringify(LOCAL.dump())); $('d-file').hidden = false; draw(true); },
