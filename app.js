@@ -19,25 +19,21 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } cat
 const RAT = ['핑키', '퍼지', '하퍼', '펍', '위닝', '소', '중', '대'].map((n) => ['래트 ' + n]);
 const MOUSE = ['핑키', '퍼지', '하퍼', '소', '중', '대'].map((n) => ['마우스 ' + n]);
 const OTHER = ['병아리', '메추리'];
-const NAMES = { ball: '볼파이톤', hog: '호그노즈', corn: '콘스네이크', rat: '랫스네이크', king: '킹스네이크', milk: '밀크스네이크', boa: '보아', sand: '샌드보아', etc: '그 밖의 뱀' };
+const EGGS = ['핀치알', '메추리알', '달걀'], isEgg = (p) => /(알|달걀)$/.test(p || ''), amount = (p, n) => n + (isEgg(p) ? '개' : '마리');
+const NAMES = { ball: '볼파이톤', hog: '호그노즈', corn: '콘스네이크', rat: '랫스네이크', king: '킹스네이크', milk: '밀크스네이크', boa: '보아', sand: '샌드보아', egg: '에그이터', etc: '그 밖의 뱀' };
 const kindName = (s) => s.species === 'etc' && s.kindName || NAMES[s.species];
-const ACTS = [
-  { k: 'hiss', n: '쉭쉭 소리', d: '콧바람 세게 뿜기', a: '음향상' },
-  { k: 'hood', n: '코브라 흉내', d: '목을 납작하게 펴기', a: '분장상' },
-  { k: 'bop', n: '박치기', d: '입 다물고 툭 치기', a: '액션상' },
-  { k: 'musk', n: '냄새 뿌리기', d: '고약한 냄새 풍기기', a: '특수효과상' },
-  { k: 'dead', n: '죽은 척', d: '배 보이고 혀 내밀기', a: '연기대상' }
-];
 const KINDS = ['먹이', '탈피', '배변', '무게', '온습도', '청소', '핸들링', '메모'];
 // What the screen calls each kind. The stored names (KINDS) never change. Health words (토함, 피 섞임, 물림, 병원) stay plain on purpose.
 const SAY = { 먹이: '냠냠', 탈피: '새 옷', 배변: '화장실', 무게: '몸무게', 온습도: '방 날씨', 청소: '집 청소', 핸들링: '손산책', 메모: '메모' };
 
 /* ---------- state ---------- */
-let S = { cal: store.get('snake-cal') || 'body', month: '', day: '', keep: '', view: 'home', id: '', who: '', actor: '', kind: '먹이', d: {}, off: 0, more: 6, open: '', one: '', ice: '' };
+let S = { cal: store.get('snake-cal') || 'body', month: '', day: '', keep: '', view: 'home', id: '', who: '', actor: '', kind: '먹이', d: {}, off: 0, more: 6, open: '', one: '', ice: '', q: '', only: '', big: store.get('snake-big') === true, pk: 0, also: [], all: '', size: false };
 let deco = {}, E = null, pick = -1, snakes = [], logs = [], stock = [], db = null, live = {}, undo = null, toastT = 0, ready = false, lastSaved = '';
-let timer = store.get('snake-timer');
 const sn = (id) => snakes.find((s) => s.id === id);
-const of = (id, kind) => logs.filter((l) => l.snake === id && (!kind || l.kind === kind));
+let byId = null, byOf = null; // logs sorted into one pile per snake, once per change
+const of = (id, kind) => { if (byOf !== logs) { byOf = logs; byId = new Map(); logs.forEach((l) => { const p = byId.get(l.snake); if (p) p.push(l); else byId.set(l.snake, [l]); }); } const p = byId.get(id) || []; return kind ? p.filter((l) => l.kind === kind) : p; };
+const MANY = 6, many = () => snakes.length > MANY; // past this, small tiles and a finder take over from big cards and rows of buttons
+const some = (names, n = 3) => names.length > n + 1 ? names.slice(0, n).join(', ') + ' 외 ' + (names.length - n) + '마리' : names.join(', ');
 
 /* ---------- pixel drawing ---------- */
 const older = (s) => DRESS.preset(s.species);
@@ -52,7 +48,6 @@ const pix = (rows, pal) => {
 const body = (s) => { const d = suit(s); return pix(d.rows, d.pal); };
 const draws = (d, w) => '<svg aria-hidden="true" width="' + w + '" height="' + Math.round(w * 15 / 18) + '" viewBox="0 0 ' + d.W + ' ' + d.H + '" shape-rendering="crispEdges">' + pix(d.rows, d.pal) + '</svg>';
 const sprite = (s, w) => draws(suit(s), w);
-const pose = (s, k, w) => '<svg aria-hidden="true" width="' + w + '" height="' + Math.round(w * 18 / 22) + '" viewBox="0 0 22 18" shape-rendering="crispEdges">' + pix(ART.pose[k], pals(s)) + '</svg>';
 // a die-cut sticker: the drawing with a white rim and a flat shadow
 const sticker = (rows, pal, w) => {
   const W = rows[0].length, H = rows.length, on = (x, y) => rows[y] && rows[y][x] && rows[y][x] !== '.', rim = [];
@@ -88,17 +83,18 @@ function status(s) {
   const sh = of(s.id, '탈피'); o.shed = sh.find((l) => l.data.stage !== '눈 뿌예짐'); o.prep = sh[0] && sh[0].data.stage === '눈 뿌예짐' && gap(sh[0].date, t) <= 21; if (o.prep) o.tags.push(['새 옷 준비 중', 0]);
   return o;
 }
-const preyText = (d) => esc(d.prey || '먹이') + (d.count > 1 ? ' ' + d.count + '마리' : '');
+const ACTED = () => [];
+const preyText = (d) => esc(d.prey || '먹이') + (d.count > 1 ? ' ' + amount(d.prey, d.count) : '');
 function sum(l) {
   const d = l.data || {}, j = (a) => a.filter(Boolean).join(', ');
   switch (l.kind) {
-    case '먹이': return d.result === 'ate' ? (d.prey ? esc(d.prey) + ' ' + (d.count || 1) + '마리 먹음' : '먹음 (먹이 종류 모름)') : d.result === 'refused' ? '밥투정' + (d.prey ? ' (' + esc(d.prey) + ')' : '') : '먹은 걸 토함';
+    case '먹이': return d.result === 'ate' ? (d.prey ? esc(d.prey) + ' ' + amount(d.prey, d.count || 1) + ' 먹음' : '먹음 (먹이 종류 모름)') : d.result === 'refused' ? '밥투정' + (d.prey ? ' (' + esc(d.prey) + ')' : '') : '먹은 걸 토함';
     case '탈피': return esc(j([d.stage, d.how]));
     case '배변': return esc(j([d.type, d.state]));
     case '무게': return esc(j([d.g && d.g + 'g', d.cm && d.cm + 'cm']));
     case '온습도': return esc(j([d.hot && '따뜻한 쪽 ' + d.hot + '℃', d.cool && '시원한 쪽 ' + d.cool + '℃', d.hum && '습도 ' + d.hum + '%']));
     case '청소': return esc(j(d.did || []));
-    case '핸들링': return esc(j([d.min && d.min + '분', ...(d.acts ? (d.acts.length ? ACTS.filter((a) => d.acts.includes(a.k)).map((a) => a.n) : ['허풍 없음']) : d.react || []), d.calm && d.calm + '분 만에 진정', d.bite && '물림']));
+    case '핸들링': return esc(j([d.min && d.min + '분', ...(d.acts ? ACTED(d.acts) : d.react || []), d.calm && d.calm + '분 만에 진정', d.bite && '물림']));
     default: return '';
   }
 }
@@ -125,7 +121,7 @@ const FEW = 6; // rows shown before "더 보기"
 const brief = (l) => l.kind === '먹이' ? (l.data.result === 'ate' ? preyText(l.data) : sum(l)) : l.kind === '메모' ? esc(l.memo) : SAY[l.kind] + ' ' + sum(l);
 function logRow(l, named, when = '') { // one line; a tap opens the time, the memo and the buttons
   const on = S.open === l.id, id = esc(l.id);
-  return '<div class="log' + (on ? ' on' : '') + '"><button class="ln" id="l-' + id + '" data-act="open" data-id="' + id + '" aria-expanded="' + on + '"><time>' + when + '</time>' + icon(l.kind in ART.icon ? l.kind : '메모', 22) + '<span>' + (named && sn(l.snake) ? '<b>' + esc(nick(sn(l.snake))) + '</b> ' : '') + brief(l) + '</span></button>'
+  return '<div class="log' + (on ? ' on' : '') + '"><button class="ln" id="l-' + id + '" data-act="open" data-id="' + id + '" aria-expanded="' + on + '"><time>' + when + '</time>' + (l.kind === '먹이' ? preyIcon(l.data.prey, 22) : icon(l.kind in ART.icon ? l.kind : '메모', 22)) + '<span>' + (named && sn(l.snake) ? '<b>' + esc(nick(sn(l.snake))) + '</b> ' : '') + brief(l) + '</span></button>'
     + (on ? '<div class="more-of"><p>' + md(l.date) + (l.noTime ? '' : ' ' + esc(l.at.slice(11))) + byWho(l) + (l.memo && l.kind !== '메모' ? '<br>' + esc(l.memo) : '') + '</p><button data-act="edit" data-id="' + id + '">고치기</button><button data-act="del" data-id="' + id + '">지우기</button></div>' : '') + '</div>';
 }
 const listOf = (ls, named) => ls.length ? ls.slice(0, S.more).map((l, i, x) => logRow(l, named, i && x[i - 1].date === l.date ? '' : sl(l.date))).join('') + (ls.length > S.more ? '<button class="more" id="more" data-act="more">' + (ls.length - S.more) + '개 더 보기</button>' : S.more > FEW && ls.length > FEW ? '<button class="more" id="more" data-act="fold">접기</button>' : '') : '<p>아직 기록이 없어요.</p>';
@@ -141,9 +137,6 @@ function fill(el, html) { // keeps the focused control across a redraw
 const TIP = {
   meal: (o, d) => o.next && o.dd > 0 && !d.id ? '<p class="note">정해 둔 밥때는 ' + md(o.next[0]) + '이에요.</p>' : '', regurg: '계속 토하면 파충류 진료 병원에 가 주세요', sick: '토함', shed: () => '', cloudy: '', stuck: '',
   blood: '<p class="note">파충류 진료 병원에 물어봐 주세요.</p>', weigh: '',
-  bite: '물린 곳은 물과 비누로 씻어 주세요. 많이 붓거나 숨쉬기 불편하면 바로 병원에 가 주세요.',
-  say: ['허풍 없이 편안한 날이네요. 보여 준 연기가 있으면 아래에서 켜 주세요.', '쉭쉭, 콧바람 소리로 무대를 열었어요.', '목을 쫙 펴고 코브라인 척했어요.', '입은 꾹 다물고 박치기만 했어요.', '향기 없는 무대는 싫었나 봐요.', '배를 보이고 혀까지 내밀었어요. 오늘의 하이라이트!'],
-  less: '요즘 허풍이 줄고 있어요.', more: '요즘 허풍이 늘었어요.', run: '공연 중이에요. 끝나면 눌러 주세요.', long: '',
   first: '', start: '냠냠을 기록하고 자기소개에서 밥때를 정하면 할 일이 여기에 떠요.', form: '고치면 바로 저장돼요.', ph: '예: 7'
 };
 
@@ -157,7 +150,7 @@ function chores() {
   const t = today(), out = [];
   snakes.forEach((s) => {
     const o = status(s), u = usual(s), w = weigh(s), fed = todayFeed(s.id);
-    if (o.next && o.dd <= 0 && !fed) out.push([s, '꼬르륵!' + (o.since > o.r.feed?.[1] ? ' (' + o.since + '일째 기다림)' : ''), u.prey ? u.prey + ' ' + u.count + '마리' : '', 'feed', '냠냠 완료']);
+    if (o.next && o.dd <= 0 && !fed) out.push([s, '꼬르륵!' + (o.since > o.r.feed?.[1] ? ' (' + o.since + '일째 기다림)' : ''), u.prey ? u.prey + ' ' + amount(u.prey, u.count) : '', 'feed', '냠냠 완료']);
   });
   return out;
 }
@@ -165,23 +158,26 @@ function todo() {
   if (!snakes.length) return '';
   const c = chores(), next = snakes.map((s) => [status(s), s]).filter(([o]) => o.next && o.dd > 0).sort((a, b) => a[0].dd - b[0].dd)[0];
   const head = c.length ? '오늘 집사 할 일' : next ? '오늘은 뒹굴뒹굴' : '이제 시작이에요', sub = c.length ? '' : next ? '다음 냠냠은 ' + md(next[0].next[0]) + ' ' + esc(next[1].name) + '!' : TIP.start;
-  return '<section class="todo"><h2>' + head + '</h2>' + (sub ? '<p>' + sub + '</p>' : '') + c.slice(0, 6).map((x, i) => '<div>' + sprite(x[0], 40) + '<p>' + esc(x[0].name) + ' ' + x[1] + (x[2] ? '<small>' + esc(x[2]) + '</small>' : '') + '</p>' + (x[3] ? '<button id="do-' + i + '" data-act="did" data-id="' + x[0].id + '" data-k="' + x[3] + '">' + x[4] + '</button>' : '') + '</div>').join('') + '</section>';
+  return '<section class="todo"><h2>' + head + '</h2>' + (sub ? '<p>' + sub + '</p>' : '') + c.slice(0, S.all === 'todo' ? 999 : c.length > 6 ? 4 : 6).map((x, i) => '<div>' + sprite(x[0], 40) + '<p>' + esc(x[0].name) + ' ' + x[1] + (x[2] ? '<small>' + esc(x[2]) + '</small>' : '') + '</p>' + (x[3] ? '<button id="do-' + i + '" data-act="did" data-id="' + x[0].id + '" data-k="' + x[3] + '">' + x[4] + '</button>' : '') + '</div>').join('') + (c.length > 6 ? '<button class="rest" id="todo-all" data-act="all" data-k="todo">' + (S.all === 'todo' ? '접기' : (c.length - 4) + '개 더 보기') + '</button>' : '') + '</section>';
 }
-const xid = (n) => 'x' + [...n].map((c) => c.codePointAt(0).toString(36)).join('-'), PREY = [...RAT.map((x) => x[0]), ...MOUSE.map((x) => x[0]), ...OTHER].map((n) => [xid(n), n]);
+const xid = (n) => 'x' + [...n].map((c) => c.codePointAt(0).toString(36)).join('-'), PREY = [...RAT.map((x) => x[0]), ...MOUSE.map((x) => x[0]), ...OTHER, ...EGGS].map((n) => [xid(n), n]);
 const left = (k) => k.n - logs.filter((l) => l.kind === '먹이' && l.data.result === 'ate' && l.data.prey === k.prey && (l.at > k.at || l.at === k.at && (l.ts || 0) > (k.ts || 0))).reduce((n, l) => n + (l.data.count || 1), 0);
 // The lunchbox: every size side by side, small to big. A prey name she wrote herself (래트 하퍼) gets its own cell once a snake has eaten it.
 const SIZE = ['핑키', '퍼지', '하퍼', '호퍼', '펍', '위닝', '소', '중', '대'], word = (n) => n.slice(n.indexOf(' ') + 1), rank = (n) => { const i = SIZE.indexOf(word(n)); return i < 0 ? 99 : i; };
 function trays() {
   const known = new Set(PREY.map((p) => p[1])), own = [...new Set([...logs.filter((l) => l.kind === '먹이' && l.data.result === 'ate' && l.data.prey).map((l) => l.data.prey), ...stock.map((k) => k.prey)])].filter((n) => !known.has(n)).map((n) => [xid(n), n]);
-  const all = [...PREY, ...own], kind = (n) => n.startsWith('래트 ') ? 0 : n.startsWith('마우스 ') ? 1 : 2;
-  return ['래트', '마우스', '그 밖에'].map((name, t) => [name, all.filter((p) => kind(p[1]) === t).sort((x, y) => t < 2 ? rank(x[1]) - rank(y[1]) : 0).map(([id, prey]) => {
+  const all = [...PREY, ...own], kind = (n) => n.startsWith('래트 ') ? 0 : n.startsWith('마우스 ') ? 1 : isEgg(n) ? 3 : 2, eggs = snakes.some((s) => s.species === 'egg') || own.some((p) => isEgg(p[1])) || stock.some((k) => isEgg(k.prey)) || logs.some((l) => isEgg(l.data.prey));
+  return ['래트', '마우스', '그 밖에', ...(eggs ? ['알'] : [])].map((name, t) => [name, all.filter((p) => kind(p[1]) === t).sort((x, y) => t < 2 ? rank(x[1]) - rank(y[1]) : 0).map(([id, prey]) => {
     const k = stock.find((x) => x.id === id), eat = snakes.filter((s) => usual(s).prey === prey), n = k ? Math.max(0, left(k)) : 0;
     const use = eat.reduce((m, s) => { const f = advise(s).feed; return m + (f ? usual(s).count / ((f[0] + f[1]) / 2) : 0); }, 0), d = k && use ? Math.floor(n / use) : null;
     return { id, prey, t, n, eat, d, low: !!k && eat.length > 0 && (n < 1 || d != null && d < 14) };
   })]);
 }
 const BIRD = ['...####....', '..#yyyy#...', '.#yy#yyy#..', 'kkyyyyyy##.', '.#yyyyyyyy#', '.#yyysssyy#', '.#yyyysyyy#', '..#yyyyyy#.', '...######..', '...k..k....'];
-const biteArt = (c) => { const k = rank(c.prey), w = c.t === 2 ? 32 : [20, 24, 28, 28, 30, 32, 35, 38, 40][k] || 30, bird = /병아리|메추리/.test(c.prey), pal = bird ? (c.prey === '병아리' ? { y: '#f7c948', s: '#e0a526', k: '#e8762c' } : { y: '#b98b5e', s: '#6d4a2f', k: '#8a6a4a' }) : k === 0 ? { g: '#f6bdb8', p: '#e58a94' } : c.t === 1 ? { g: '#d3ab82' } : {}; return '<svg aria-hidden="true" width="' + w + '" height="' + Math.round(w * 10 / 11) + '" viewBox="0 0 11 10" shape-rendering="crispEdges">' + pix(bird ? BIRD : ART.icon['먹이'], { ...ART.iconPal, ...pal }) + '</svg>'; };
+const EGG = ['...........', '....###....', '...#ooo#...', '..#ooooo#..', '..#oosoo#..', '.#ooooooo#.', '.#osooooo#.', '.#oooooso#.', '..#ooooo#..', '...#####...'];
+const preyArt = (p) => isEgg(p) ? [EGG, p === '메추리알' ? { o: '#e9dcc3', s: '#6d4a2f' } : p === '달걀' ? { o: '#f0c79a', s: '#f0c79a' } : { o: '#fffaf0', s: '#fffaf0' }] : /병아리|메추리/.test(p) ? [BIRD, p === '병아리' ? { y: '#f7c948', s: '#e0a526', k: '#e8762c' } : { y: '#b98b5e', s: '#6d4a2f', k: '#8a6a4a' }] : [ART.icon['먹이'], {}];
+const preyIcon = (p, w, x = {}) => { const [rows, pal] = preyArt(p); return '<svg aria-hidden="true" width="' + w + '" height="' + Math.round(w * 10 / 11) + '" viewBox="0 0 11 10" shape-rendering="crispEdges">' + pix(rows, { ...ART.iconPal, ...pal, ...x }) + '</svg>'; };
+const biteArt = (c) => { const k = rank(c.prey), w = isEgg(c.prey) ? { 핀치알: 20, 달걀: 36 }[c.prey] || 27 : c.t === 2 ? 32 : [20, 24, 28, 28, 30, 32, 35, 38, 40][k] || 30; return preyIcon(c.prey, w, c.t > 1 ? {} : k === 0 ? { g: '#f6bdb8', p: '#e58a94' } : c.t === 1 ? { g: '#d3ab82' } : {}); };
 const total = (cs) => cs.reduce((n, c) => n + c.n, 0), lowText = (c) => esc(c.prey) + ' ' + (c.n < 1 ? '없음' : c.d + '일치');
 function icebar() {
   const ts = trays(), low = ts.flatMap((t) => t[1]).filter((c) => c.low), some = ts.filter(([, cs]) => total(cs));
@@ -198,9 +194,9 @@ const tools = () => {
 LOCAL.onhub = () => { if (S.view === 'home') draw(true); };
 function freezer() {
   const ts = trays();
-  return '<section class="ice"><p>' + (stock.length ? '먹이면 저절로 줄어요. 밥투정해서 버린 건 칸을 눌러 빼 주세요.' : '칸을 눌러 남은 마릿수를 넣어 주세요. 그다음부터는 먹이면 저절로 줄어요.') + '</p>'
-    + ts.map(([name, cs]) => { const c = cs.find((x) => x.id === S.ice); return '<h2>' + name + '<span>' + total(cs) + '마리</span></h2><div class="tray" style="--n:' + Math.max(5, cs.length > 7 ? Math.ceil(cs.length / 2) : cs.length) + '">' + cs.map((x) => '<button class="cell' + (x.n || x.low ? '' : ' none') + (x.low ? ' low' : '') + '" id="ic-' + x.id + '" data-act="cell" data-id="' + x.id + '" aria-expanded="' + (x === c) + '" aria-label="' + esc(x.prey) + ' ' + x.n + '마리"><i>' + biteArt(x) + '</i><span>' + esc(x.t < 2 ? word(x.prey) : x.prey) + '</span><b>' + x.n + '</b></button>').join('') + '</div>'
-      + (c ? '<div class="count"><p>' + esc(c.prey) + '<small' + (c.low ? ' class="low"' : '') + '>' + [c.eat.length ? c.eat.map((s) => esc(nick(s))).join(', ') + '의 냠냠' : '', c.d == null ? '' : c.n ? '약 ' + c.d + '일치' : '텅 비었어요'].filter(Boolean).join(' · ') + '</small></p><button id="ice-sub" data-act="ice" data-n="-1" aria-label="하나 빼기">−</button><input id="ice-n" type="number" inputmode="numeric" min="0" value="' + c.n + '" aria-label="' + esc(c.prey) + ' 남은 마릿수"><button id="ice-add" data-act="ice" data-n="1" aria-label="하나 넣기">+</button><button id="ice-ten" data-act="ice" data-n="10" aria-label="열 마리 넣기">+10</button></div>' : ''); }).join('') + '</section>';
+  return '<section class="ice"><p>' + (stock.length ? '먹이면 저절로 줄어요. 밥투정해서 버린 건 칸을 눌러 빼 주세요.' : '칸을 눌러 남은 개수를 넣어 주세요. 그다음부터는 먹이면 저절로 줄어요.') + '</p>'
+    + ts.map(([name, cs]) => { const c = cs.find((x) => x.id === S.ice); return '<h2>' + name + '<span>' + total(cs) + (name === '알' ? '개' : '마리') + '</span></h2><div class="tray" style="--n:' + Math.max(5, cs.length > 7 ? Math.ceil(cs.length / 2) : cs.length) + '">' + cs.map((x) => '<button class="cell' + (x.n || x.low ? '' : ' none') + (x.low ? ' low' : '') + '" id="ic-' + x.id + '" data-act="cell" data-id="' + x.id + '" aria-expanded="' + (x === c) + '" aria-label="' + esc(x.prey) + ' ' + amount(x.prey, x.n) + '"><i>' + biteArt(x) + '</i><span>' + esc(x.t < 2 ? word(x.prey) : x.prey) + '</span><b>' + x.n + '</b></button>').join('') + '</div>'
+      + (c ? '<div class="count"><p>' + esc(c.prey) + '<small' + (c.low ? ' class="low"' : '') + '>' + [c.eat.length ? esc(some(c.eat.map(nick))) + '의 냠냠' : '', c.d == null ? '' : c.n ? '약 ' + c.d + '일치' : '텅 비었어요'].filter(Boolean).join(' · ') + '</small></p><button id="ice-sub" data-act="ice" data-n="-1" aria-label="하나 빼기">−</button><input id="ice-n" type="number" inputmode="numeric" min="0" value="' + c.n + '" aria-label="' + esc(c.prey) + ' 남은 개수"><button id="ice-add" data-act="ice" data-n="1" aria-label="하나 넣기">+</button><button id="ice-ten" data-act="ice" data-n="10" aria-label="열 마리 넣기">+10</button></div>' : ''); }).join('') + '</section>';
 }
 function food() { if (!typing($('food'))) put($('food'), freezer()); }
 const foodToo = () => { if (S.view === 'home' || S.view === 'food') draw(true); };
@@ -217,13 +213,13 @@ function iceSet(id, n, quiet) {
 async function iceSave(id) {
   const w = iceWait[id]; if (!w) return;
   clearTimeout(w.t); const sent = w.now, was = w.was;
-  const ok = await write(() => db.doc('stock/' + id).set(sent), sent.prey + ' ' + sent.n + '마리로 적어 뒀어요', () => write(() => was ? db.doc('stock/' + id).set(was) : db.doc('stock/' + id).delete(), '되돌렸어요'));
+  const ok = await write(() => db.doc('stock/' + id).set(sent), sent.prey + ' ' + amount(sent.prey, sent.n) + '로 적어 뒀어요', () => write(() => was ? db.doc('stock/' + id).set(was) : db.doc('stock/' + id).delete(), '되돌렸어요'));
   if (w.now !== sent) { if (ok) w.was = sent; return; }
   delete iceWait[id]; if (!ok) stock = [...stock.filter((k) => k.id !== id), ...(was ? [{ ...was, id }] : [])];
   foodToo();
 }
 function careNote() { // facts only; how to care is the keeper's to write
-  const t = snakes.map((s) => { const o = status(s); return ['■ ' + s.name + ' (' + [kindName(s), s.sex, s.home].filter(Boolean).join(', ') + ')', '· 마지막 먹이: ' + (o.ate ? md(o.ate.date) + (o.ate.data.prey ? ' ' + o.ate.data.prey + ' ' + (o.ate.data.count || 1) + '마리' : '') : '기록 없음') + (o.refused ? ', 그 뒤 거식 ' + o.refused + '번' : ''), '· 다음 먹이: ' + (o.next ? md(o.next[0]) : '정해지지 않음'), '· 탈피: ' + (o.prep ? '지금 준비 중' : o.shed ? '마지막 ' + md(o.shed.date) : '기록 없음'), '· 부탁할 일: '].join('\n'); }).join('\n\n');
+  const t = snakes.map((s) => { const o = status(s); return ['■ ' + s.name + ' (' + [kindName(s), s.sex, s.home].filter(Boolean).join(', ') + ')', '· 마지막 먹이: ' + (o.ate ? md(o.ate.date) + (o.ate.data.prey ? ' ' + o.ate.data.prey + ' ' + amount(o.ate.data.prey, o.ate.data.count || 1) : '') : '기록 없음') + (o.refused ? ', 그 뒤 거식 ' + o.refused + '번' : ''), '· 다음 먹이: ' + (o.next ? md(o.next[0]) : '정해지지 않음'), '· 탈피: ' + (o.prep ? '지금 준비 중' : o.shed ? '마지막 ' + md(o.shed.date) : '기록 없음'), '· 부탁할 일: '].join('\n'); }).join('\n\n');
   return '뱀 돌봄 쪽지 (' + md(today()) + ' 기준)\n\n' + t + '\n\n■ 모두에게\n· 부탁할 일: \n· 연락처: \n· 파충류 진료 병원: ';
 }
 const csv = () => ['날짜\t시간\t이름\t종류\t내용\t메모', ...logs.map((l) => [l.date, l.noTime ? '' : l.at.slice(11), sn(l.snake)?.name || l.snake, l.kind, sum(l).replace('밥투정', '거식').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)), (l.memo || '').replace(/\s+/g, ' ')].join('\t'))].join('\n');
@@ -231,9 +227,36 @@ function paper(title, text) { $('d-title').textContent = title; $('d-text').valu
   $('d-file').hidden = true;
   $('paper').showModal(); $('d-copy').focus(); $('d-text').scrollTop = 0; }
 function home() {
-  if (!snakes.length) { put($('ice'), ready ? tools() : ''); put($('home'), ready ? '<section class="hello">' + ['ball', 'hog', 'corn', 'milk'].map((k) => draws(DRESS.dressed(DRESS.preset(k)), 74)).join('') + '<h2>첫 식구를 데려와 주세요</h2><p>종류를 고르고 옷을 입히면 이 사육장에 나타나요.</p><button class="save" id="add" data-act="add">데려오기</button></section>' : '<p class="lead">불러오는 중이에요…</p>'); return; }
-  const tubs = snakes.filter((s) => s.scene === 'tub');
-  put($('home'), todo() + icebar() + snakes.filter((s) => s.scene !== 'tub').map(card).join('') + (tubs.length ? '<div class="rack"><p>' + esc(tubs[0].home || '터브') + '</p>' + tubs.map(card).join('') + '</div>' : '')); put($('ice'), tools());
+  if (!snakes.length) { $('h-find').hidden = true; put($('herd'), ''); put($('ice'), ready ? tools() : ''); put($('home'), ready ? '<section class="hello">' + ['ball', 'hog', 'corn', 'milk'].map((k) => draws(DRESS.dressed(DRESS.preset(k)), 74)).join('') + '<h2>첫 식구를 데려와 주세요</h2><p>종류를 고르고 옷을 입히면 이 사육장에 나타나요.</p><button class="save" id="add" data-act="add">데려오기</button></section>' : '<p class="lead">불러오는 중이에요…</p>'); return; }
+  put($('home'), todo() + icebar()); put($('ice'), tools()); herd();
+}
+// ---- when there are many: small tiles on shelves, a search box, and a finder to pick from
+const found = (s, q) => !q || [s.name, kindName(s), s.morph, s.home].join(' ').toLowerCase().includes(q.trim().toLowerCase());
+const tagOf = (s) => { const t = status(s).tags; return t.find((x) => x[1]) || t[0]; };
+function shelf(list, act, on = () => false) { // shelved by where they live, once places are shared
+  const g = new Map(); list.forEach((s) => { const k = s.home || ''; g.set(k, [...(g.get(k) || []), s]); });
+  const heads = g.size > 1 && g.size <= list.length / 2, tile = (s) => { const t = tagOf(s); return '<button class="mi" id="' + act + '-' + s.id + '" data-act="' + act + '" data-id="' + s.id + '" aria-pressed="' + !!on(s) + '">' + sprite(s, 62) + '<span>' + esc(s.name) + '</span><small' + (t?.[1] ? ' class="hot"' : '') + '>' + (t ? t[0] : '&nbsp;') + '</small></button>'; };
+  return (heads ? [...g].sort((x, y) => !x[0] - !y[0]) : [['', list]]).map(([k, ls]) => (heads ? '<h3 class="sh">' + esc(k || '사는 곳 안 적음') + '<span>' + ls.length + '마리</span></h3>' : '') + '<div class="mini">' + ls.map(tile).join('') + '</div>').join('');
+}
+function herd() {
+  const big = !many() || S.big; $('h-find').hidden = !many();
+  if (many()) {
+    const hot = snakes.filter((s) => tagOf(s)?.[1]).length, prep = snakes.filter((s) => status(s).prep).length;
+    put($('h-only'), [['', '전체 ' + snakes.length], ['hot', '꼬르륵 ' + hot], ['prep', '새 옷 준비 ' + prep]].map(([k, n]) => '<button id="on-' + k + '" data-act="only" data-k="' + k + '" aria-pressed="' + (S.only === k) + '">' + n + '</button>').join('') + '<button id="h-size" data-act="big">' + (S.big ? '작게 보기' : '크게 보기') + '</button>');
+  }
+  const list = many() ? snakes.filter((s) => found(s, S.q) && (S.only === 'hot' ? tagOf(s)?.[1] : S.only === 'prep' ? status(s).prep : true)) : snakes, tubs = list.filter((s) => s.scene === 'tub'), max = S.all === 'herd' ? 1e4 : 12;
+  put($('herd'), !list.length ? '<p class="lead" style="padding:14px 4px">찾는 뱀이 없어요.</p>' : !big ? shelf(list, 'snake') : many() ? list.slice(0, max).map(card).join('') + (list.length > max ? '<button class="add" id="herd-all" data-act="all" data-k="herd" style="margin-bottom:9px">' + (list.length - max) + '마리 더 보기</button>' : '')
+    : list.filter((s) => s.scene !== 'tub').map(card).join('') + (tubs.length ? '<div class="rack"><p>' + esc(tubs[0].home || '터브') + '</p>' + tubs.map(card).join('') + '</div>' : ''));
+}
+let F = { k: 'who', multi: false, set: [] };
+const FIND = { who: '누구를 기록할까요?', one: '누구 기록을 볼까요?' };
+function finder() {
+  const list = snakes.filter((s) => (F.k !== 'actor' || s.species === 'hog') && found(s, $('p-q').value)), who = F.k === 'one' ? S.one : F.k === 'actor' ? S.actor : S.who;
+  $('p-title').textContent = FIND[F.k]; $('p-q').hidden = !many();
+  put($('p-multi'), F.k === 'who' && !S.d.id ? toggle('p-m', 'fmulti', F.multi, '여러 마리 한 번에', '') : '');
+  put($('p-list'), list.length ? shelf(list, 'pick', (s) => F.multi ? F.set.includes(s.id) : s.id === who) : '<p>찾는 뱀이 없어요.</p>');
+  const rest = list.filter((s) => !F.set.includes(s.id)).length;
+  put($('p-foot'), F.multi ? '<button id="p-ok" data-act="fdone"' + (F.set.length ? '' : ' disabled') + '>' + (F.set.length ? F.set.length + '마리 골랐어요' : '골라 주세요') + '</button><button id="p-all" data-act="fall">' + (rest ? '모두 고르기' : '모두 빼기') + '</button>' : (F.k === 'one' ? '<button id="p-ok" data-act="pick" data-id="">전체 보기</button>' : '<span></span>') + '<button id="p-no" data-act="fshut">닫기</button>');
 }
 
 /* ---------- 달력 ---------- */
@@ -252,18 +275,22 @@ function month() {
     if (one) {
       const x = meal(ls, d, one), ks = KINDS.filter((k) => k !== '먹이' && ls.some((l) => l.kind === k)); if (x) { say.push(word[x]); cls += 'm-' + x; } say.push(...ks);
       inner = '<span class="ics">' + (x === 'refused' || x === 'regurg' ? '<u>' + word[x] + '</u>' : '') + ks.slice(0, 2).map((k) => icon(k, 18)).join('') + '</span>';
+    } else if (many()) { // too many for a dot each: count them
+      const n = { ate: 0, refused: 0, plan: 0 }; snakes.forEach((s) => { const x = meal(ls, d, s); if (x) n[x === 'regurg' ? 'refused' : x]++; });
+      if (n.ate) say.push('냠냠 ' + n.ate + '마리'); if (n.refused) say.push('밥투정 ' + n.refused + '마리'); if (n.plan) say.push('다음 냠냠 ' + n.plan + '마리');
+      inner = '<span class="cnt">' + (n.ate ? '<b>' + n.ate + '</b>' : '') + (n.plan ? '<b class="pl">' + n.plan + '</b>' : '') + (n.refused ? '<u>' + n.refused + '</u>' : '') + '</span>';
     } else inner = '<span class="dots">' + snakes.map((s) => { const x = meal(ls, d, s); if (x) say.push(s.name + ' ' + word[x]); return '<b class="' + (x || 'nil') + '" style="--c:' + esc(s.bg) + '"></b>'; }).join('') + '</span>';
     h += '<button id="d-' + d + '" data-act="day" data-d="' + d + '" class="' + cls + '" aria-pressed="' + (d === S.day) + '" aria-label="' + md(d) + (say.length ? ', ' + esc(say.join(', ')) : '') + '"><span>' + i + '</span>' + inner + '</button>';
   }
   $('m-grid').style.setProperty('--c', one ? one.bg : '#fff');
   put($('m-grid'), h);
   const ls = (by[S.day] || []).slice().sort((p, q) => p.at < q.at ? 1 : -1), pl = Object.keys(plan[S.day] || {}).map((id) => sn(id).name);
-  put($('m-day'), '<h2>' + md(S.day) + ' ' + '일월화수목금토'[day(S.day).getDay()] + '요일</h2>' + (pl.length ? '<p class="lead" style="padding:0 0 6px">' + esc(pl.join(', ')) + ' 꼬르륵할 때쯤이에요.</p>' : '') + (ls.length ? ls.map((l) => logRow(l, !one)).join('') : pl.length ? '' : '<p>이 날은 기록이 없어요.</p>') + (S.day <= now ? '<button class="fil" id="m-add" data-act="recday" style="margin-top:10px">이 날 기록하기</button>' : ''));
+  put($('m-day'), '<h2>' + md(S.day) + ' ' + '일월화수목금토'[day(S.day).getDay()] + '요일</h2>' + (pl.length ? '<p class="lead" style="padding:0 0 6px">' + esc(some(pl)) + ' 꼬르륵할 때쯤이에요.</p>' : '') + (ls.length ? listOf(ls, !one) : pl.length ? '' : '<p>이 날은 기록이 없어요.</p>') + (S.day <= now ? '<button class="fil" id="m-add" data-act="recday" style="margin-top:10px">이 날 기록하기</button>' : ''));
 }
 const seg = (el, on) => put(el, [['body', '몸통'], ['month', '한 달'], ['report', '정리']].map(([k, n]) => '<button id="' + el.id + '-' + k + '" data-act="cal" data-k="' + k + '" aria-pressed="' + (on === k) + '">' + n + '</button>').join(''));
 
 /* ---------- 한 달 정리 ---------- */
-const both = (w) => w.map((x) => x.s.name).join(', ');
+const both = (w) => some(w.map((x) => x.s.name));
 function tally(s, m) {
   const ls = of(s.id).filter((l) => l.date.startsWith(m)).reverse(), food = ls.filter((l) => l.kind === '먹이'), ate = food.filter((l) => l.data.result === 'ate'), t = { s, ls, food, meals: ate.length, no: food.filter((l) => l.data.result === 'refused').length, sick: food.filter((l) => l.data.result === 'regurg').length, prey: {} };
   ate.forEach((l) => { const k = l.data.prey || '종류 모름'; t.prey[k] = (t.prey[k] || 0) + (l.data.count || 1); });
@@ -275,22 +302,22 @@ function tally(s, m) {
   return t;
 }
 const top = (ts, f) => { const m = Math.max(...ts.map((t) => f(t) || 0)); return m > 0 ? ts.filter((t) => f(t) === m) : []; };
-const CUTE = { any: ['오늘도 귀여움', '숨만 쉬어도 귀여움'], ball: ['동그랗게 말려도 귀여움', '멍한 눈이 귀여움'], hog: ['들창코가 귀여움', '허풍 떨어도 귀여움'] };
+const CUTE = { any: ['오늘도 귀여움', '숨만 쉬어도 귀여움'], ball: ['동그랗게 말려도 귀여움', '멍한 눈이 귀여움'], hog: ['들창코가 귀여움', '콧바람도 귀여움'] };
 function prizes(ts) { // [name, winners, why, pose]
   const out = [], add = (name, pose, w, why) => { if (w.length && w.length < Math.max(2, ts.length)) out.push([name, w, why(w[0]), pose]); };
   add('잘 먹었상', 'full', top(ts, (t) => t.meals), (t) => t.meals + '번이나 냠냠');
   add('쑥쑥 컸상', 'tall', top(ts, (t) => t.up), (t) => t.up + 'g 늘었어요');
   add('훌훌 벗었상', 'shed', top(ts, (t) => t.shed.length), (t) => '허물 ' + t.shed.length + '번');
-  add('연기대상', 'star', top(ts, (t) => t.show), (t) => ACTS[t.show - 1].n + '까지 열연');
   add('순둥하상', 'heart', top(ts, (t) => t.hand && !t.show && !t.cross ? t.hand : 0), (t) => '얌전히 손산책 ' + t.hand + '번');
   add('시원하상', 'roll', top(ts, (t) => t.poop), (t) => '시원하게 화장실 ' + t.poop + '번');
   add('뽀송하상', 'bath', top(ts, (t) => t.clean), (t) => '청소 ' + t.clean + '번');
-  ts.filter((t) => !out.some((p) => p[1].includes(t))).forEach((t, i) => out.push(['귀엽상', [t], (CUTE[t.s.species] || CUTE.any)[i % 2], 'flower']));
+  const left2 = ts.filter((t) => !out.some((p) => p[1].includes(t)));
+  if (ts.length > MANY) { if (left2.length) out.push(['귀엽상', left2, '숨만 쉬어도 귀여움', 'flower']); } else left2.forEach((t, i) => out.push(['귀엽상', [t], (CUTE[t.s.species] || CUTE.any)[i % 2], 'flower']));
   return out;
 }
 const others = (t) => [t.shed.length && '새 옷 ' + t.shed.map((l) => day(l.date).getDate() + '일').join(', '), t.poop && '화장실 ' + t.poop + '번', t.hand && '손산책 ' + t.hand + '번' + (t.min ? ' (' + t.min + '분)' : ''), t.clean && '집 청소 ' + t.clean + '번'].filter(Boolean).join(', ');
 const heft = (t) => t.g ? t.g + 'g' + (t.up == null ? '' : t.up === 0 ? ', 그대로' : ', ' + Math.abs(t.up) + 'g ' + (t.up > 0 ? '늘었어요' : '줄었어요')) : '';
-const eaten = (t) => Object.entries(t.prey).map(([k, n]) => k + ' ' + n + '마리').join(', ');
+const eaten = (t) => Object.entries(t.prey).map(([k, n]) => k + ' ' + amount(k, n)).join(', ');
 const monthName = (m) => (m.slice(0, 4) === today().slice(0, 4) ? '' : m.slice(0, 4) + '년 ') + +m.slice(5) + '월';
 function report() {
   const now = today().slice(0, 7); S.month = S.month && S.month <= now ? S.month : now; const m = S.month;
@@ -298,11 +325,11 @@ function report() {
   const ts = snakes.map((s) => tally(s, m)), all = (f) => ts.reduce((n, t) => n + f(t), 0), meals = all((t) => t.meals), live = ts.some((t) => t.ls.length);
   $('note-box').hidden = $('rep-copy').hidden = !live; if (!live) { if (E) endDeco(); $('rep-deco').hidden = true; put($('deco'), ''); put($('rep'), '<p class="lead">' + (ready ? '이 달은 기록이 없어요.' : '불러오는 중이에요…') + '</p>'); return; }
   const d = day(m + '-01'); d.setMonth(d.getMonth() - 1); const pm = ymd(d).slice(0, 7), pre = snakes.reduce((n, s) => n + tally(s, pm).meals, 0), diff = meals - pre;
-  const big = [[meals + '번', '냠냠'], [all((t) => Object.values(t.prey).reduce((x, y) => x + y, 0)) + '마리', '꿀꺽'], [all((t) => t.shed.length) + '번', '새 옷'], [all((t) => t.no) + '번', '밥투정']];
+  const big = [[meals + '번', '냠냠'], [all((t) => Object.values(t.prey).reduce((x, y) => x + y, 0)) + (ts.some((t) => Object.keys(t.prey).some(isEgg)) ? '개' : '마리'), '꿀꺽'], [all((t) => t.shed.length) + '번', '새 옷'], [all((t) => t.no) + '번', '밥투정']];
   const pz = prizes(ts), li = (x) => x ? '<li>' + x + '</li>' : '';
   put($('rep'), '<div class="when" aria-hidden="true">' + [...String(+m.slice(5)), '월'].map((c) => '<b>' + c + '</b>').join('') + '<p>' + (m === now ? md(today()) + '까지!' : '') + (pre && m !== now ? '지난달보다 ' + (diff ? Math.abs(diff) + '번 ' + (diff > 0 ? '더' : '덜') + ' 먹었다' : '똑같이 먹었다') : '') + '</p></div>'
     + '<div class="bigs">' + big.map((b) => '<p><b>' + b[0] + '</b>' + b[1] + '</p>').join('') + '</div>'
-    + ts.map((t, i) => '<section class="memo m' + i % 4 + '" style="--c:' + esc(t.s.bg) + '"><i class="tape"></i><div class="in"><div class="stk">' + me(t.s, 104) + '</div><div><h2><mark>' + esc(t.s.name) + '</mark></h2>' + (t.food.length ? '<div class="mice" role="img" aria-label="' + t.meals + '번 먹고 ' + t.no + '번 거식' + (t.sick ? ', ' + t.sick + '번 토함' : '') + '">' + t.food.map((l) => '<span' + (l.data.result === 'ate' ? '' : ' class="off"') + '>' + sticker(ART.icon['먹이'], ART.iconPal, 34) + '</span>').join('') + '</div>' : '') + '<ul>' + li(t.food.length ? t.meals + '번 냠냠' + (t.no ? ', 밥투정 ' + t.no + '번' : '') + (t.sick ? ', 토함 ' + t.sick + '번' : '') + (t.every ? ' (' + t.every + '일에 한 번꼴)' : '') : '냠냠 기록이 아직 없어요') + li(t.meals && esc(eaten(t))) + li(t.g && '몸무게 ' + heft(t)) + li(others(t)) + '</ul></div></div></section>').join('')
+    + (many() ? '<section class="roll"><h2><mark>모두의 한 달</mark></h2>' + ts.map((t) => '<div>' + sprite(t.s, 40) + '<p>' + esc(t.s.name) + '<small>' + (t.food.length ? t.meals + '번 냠냠' + (t.no ? ', 밥투정 ' + t.no + '번' : '') + (t.sick ? ', 토함 ' + t.sick + '번' : '') : '냠냠 기록 없음') + (t.g ? ', ' + heft(t) : '') + (others(t) ? ', ' + others(t) : '') + '</small></p></div>').join('') + '</section>' : ts.map((t, i) => '<section class="memo m' + i % 4 + '" style="--c:' + esc(t.s.bg) + '"><i class="tape"></i><div class="in"><div class="stk">' + me(t.s, 104) + '</div><div><h2><mark>' + esc(t.s.name) + '</mark></h2>' + (t.food.length ? '<div class="mice" role="img" aria-label="' + t.meals + '번 먹고 ' + t.no + '번 거식' + (t.sick ? ', ' + t.sick + '번 토함' : '') + '">' + t.food.map((l) => '<span' + (l.data.result === 'ate' ? '' : ' class="off"') + '>' + ((q) => sticker(q[0], { ...ART.iconPal, ...q[1] }, 34))(preyArt(l.data.prey)) + '</span>').join('') + '</div>' : '') + '<ul>' + li(t.food.length ? t.meals + '번 냠냠' + (t.no ? ', 밥투정 ' + t.no + '번' : '') + (t.sick ? ', 토함 ' + t.sick + '번' : '') + (t.every ? ' (' + t.every + '일에 한 번꼴)' : '') : '냠냠 기록이 아직 없어요') + li(t.meals && esc(eaten(t))) + li(t.g && '몸무게 ' + heft(t)) + li(others(t)) + '</ul></div></div></section>').join(''))
     + '<section class="sheet"><h2><mark>' + +m.slice(5) + '월의 상</mark></h2><div>' + pz.map(([n, w, why, ps]) => '<article><div class="stk">' + w.slice(0, 2).map((t) => award(t.s, ps, w.length > 1 ? 82 : 128)).join('') + '</div><b>' + n + '</b><p>' + esc(both(w)) + '<br>' + why + '</p></article>').join('') + '</div></section>');
   const D = deco[m] || {}; if (document.activeElement !== $('rep-note')) $('rep-note').value = D.note || '';
   decorate();
@@ -310,7 +337,7 @@ function report() {
 
 /* ---------- 꾸미기 ---------- */
 const TAPE = [['#ff9fb0', '#ffd3da'], ['#7fbfe8', '#cfe8f7'], ['#ffd04d', '#fff0b8'], ['#a9d08a', '#e2f1d3']];
-const things = () => [...Object.keys(STK.deco).map((k) => 'd:' + k), 'm:', ...TAPE.map((_, i) => 't:' + i), ...snakes.flatMap((s) => ['s:' + s.id, 'a:heart:' + s.id, 'a:full:' + s.id, 'a:bath:' + s.id])];
+const things = () => [...Object.keys(STK.deco).map((k) => 'd:' + k), 'm:', ...TAPE.map((_, i) => 't:' + i), ...snakes.flatMap((s) => many() ? ['s:' + s.id] : ['s:' + s.id, 'a:heart:' + s.id, 'a:full:' + s.id, 'a:bath:' + s.id])];
 function thing(k) { // [name, width out of 366, drawing]
   const [t, x, y] = k.split(':'), s = sn(t === 'a' ? y : x);
   if (t === 'd' && STK.deco[x]) return [x, STK.deco[x][0].length * 5, sticker(STK.deco[x], STK.pal)];
@@ -349,9 +376,12 @@ function calendar() {
   const one = sn(S.one), key = (c, t) => '<span><b class="' + c + '" style="--c:#fff"></b>' + t + '</span>';
   put($('c-lead'), S.cal === 'month' ? (one ? '색칠한 날짜가 ' + esc(one.name) + ' 냠냠한 날이에요' : key('ate', '냠냠') + key('plan', '다음 냠냠') + key('refused', '밥투정')) : one ? '그림은 ' + esc(one.name) + '의 다른 기록이에요' : '볼록한 곳이 냠냠한 날, X는 밥투정한 날이에요');
   if (S.cal === 'month') month();
-  put($('filters'), [['', '전체', ''], ...snakes.map((s) => [s.id, nick(s), s.bg])].map(([id, n, c]) => '<button id="one-' + id + '" data-act="one" data-id="' + id + '" class="' + (n.length > 3 ? 'long' : '') + '" aria-pressed="' + (S.one === id) + '">' + (c ? '<b style="background:' + esc(c) + '"></b>' : '') + esc(n) + '</button>').join(''));
-  $('filters').style.gridTemplateColumns = 'repeat(' + Math.min(5, snakes.length + 1) + ',minmax(0,1fr))';
-  const at0 = Math.max(0, snakes.findIndex((s) => s.id === S.one)), pack = snakes.length > 5 ? snakes.slice(Math.floor(at0 / 5) * 5, Math.floor(at0 / 5) * 5 + 5) : snakes; // five bodies fit side by side
+  if (many()) put($('filters'), '<button id="one-" data-act="one" data-id="" aria-pressed="' + !one + '">전체</button><button id="one-find" data-act="find" data-k="one" aria-pressed="' + !!one + '">' + (one ? '<b style="background:' + esc(one.bg) + '"></b>' + esc(one.name) : '한 마리 고르기') + '</button>');
+  else put($('filters'), [['', '전체', ''], ...snakes.map((s) => [s.id, nick(s), s.bg])].map(([id, n, c]) => '<button id="one-' + id + '" data-act="one" data-id="' + id + '" class="' + (n.length > 3 ? 'long' : '') + '" aria-pressed="' + (S.one === id) + '">' + (c ? '<b style="background:' + esc(c) + '"></b>' : '') + esc(n) + '</button>').join(''));
+  $('filters').style.gridTemplateColumns = many() ? '1fr 2fr' : 'repeat(' + Math.min(5, snakes.length + 1) + ',minmax(0,1fr))';
+  S.pk = Math.min(Math.max(0, S.pk), Math.max(0, Math.ceil(snakes.length / 5) - 1)); const pack = snakes.slice(S.pk * 5, S.pk * 5 + 5); // five bodies fit side by side
+  put($('packs'), snakes.length > 5 ? '<button id="pk-a" data-act="pack" data-n="-1"' + (S.pk ? '' : ' disabled') + '>← 앞 다섯</button><span>' + (S.pk * 5 + 1) + '~' + Math.min(snakes.length, S.pk * 5 + 5) + '번째 / ' + snakes.length + '마리</span><button id="pk-b" data-act="pack" data-n="1"' + (S.pk * 5 + 5 < snakes.length ? '' : ' disabled') + '>뒤 다섯 →</button>' : '');
+  if (!S.hold) put($('sizer'), one && S.cal === 'body' ? '<button class="fil" id="sz-go" data-act="size" aria-expanded="' + S.size + '">' + esc(one.name) + ' 몸 크기 바꾸기</button>' + (S.size ? '<div class="szs">' + [['len', '길이', one.len || 14, 8, 30], ['w', '굵기', one.w || 11, 5, 18]].map(([k, n, v, lo, hi]) => '<label class="sl"><span>' + n + '</span><input type="range" id="sz-' + k + '" data-z="' + k + '" min="' + lo + '" max="' + hi + '" step="' + (k === 'w' ? 0.5 : 1) + '" value="' + v + '"></label>').join('') + '<p>길이를 늘리면 더 오래전 날까지 몸에 그려져요.</p></div>' : '') : '');
   const n = pack.length || 1, X0 = 44, W = 336 / n, top = 62, step = 21.5, t0 = plus(today(), -S.off);
   $('names').style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
   put($('names'), pack.map((s) => { const o = status(s); return '<button data-act="snake" data-id="' + s.id + '">' + esc(s.name) + '<small>' + (o.next ? (o.dd <= 0 ? '꼬르륵!' : '냠냠 D-' + o.dd) : '&nbsp;') + '</small></button>'; }).join(''));
@@ -360,7 +390,7 @@ function calendar() {
   for (let i = 0; i < maxLen; i += 4) { const y = top + (i + 0.5) * step; out += '<path d="M44 ' + y + 'H390" stroke="#3b7a6a"/><text x="4" y="' + (y + 5) + '" fill="#cfe9e0" font-size="14">' + (i === 0 && !S.off ? '오늘' : sl(plus(t0, -i))) + '</text>'; }
   let icons = '';
   pack.forEach((s, c) => {
-    const H = hue(s), len = s.len || 14, w0 = Math.min(s.w || 11, W * 0.2), x = X0 + W * (c + 0.5) - 6, mine = of(s.id).map((l) => ({ l, t: gap(l.date, t0) })).filter((q) => q.t >= 0 && q.t < len);
+    const H = hue(s), len = s.len || 14, w0 = (s.w || 11) * Math.min(1, W * 0.24 / 18), x = X0 + W * (c + 0.5) - 6, mine = of(s.id).map((l) => ({ l, t: gap(l.date, t0) })).filter((q) => q.t >= 0 && q.t < len);
     const ate = [...new Set(mine.filter((q) => q.l.kind === '먹이' && q.l.data.result === 'ate').map((q) => q.t))];
     const cx = (t) => x + Math.sin(t * 0.75) * 9;
     const wd = (t) => { let w = w0 * Math.min(1, 0.72 + t * 0.12) * Math.min(1, (len - t) / 5); ate.forEach((a) => { w += 10 * Math.exp(-(((t - a - 0.5) / 0.55) ** 2)); }); return Math.max(w, 0.6); };
@@ -378,30 +408,38 @@ function calendar() {
     const seen = new Set();
     mine.filter((q) => q.l.kind !== '먹이' && s.id === S.one).forEach((q) => { const key = q.t + q.l.kind; if (seen.has(key)) return; seen.add(key); const p = spot(q.t); if (p) icons += '<g transform="translate(' + p[0].toFixed(1) + ' ' + (p[1] - 9).toFixed(1) + ') scale(1.7)" shape-rendering="crispEdges">' + pix(ART.icon[q.l.kind], ART.iconPal) + '</g>'; });
   });
-  put($('cal'), '<svg role="img" aria-label="급여 달력. 몸이 볼록한 날이 먹은 날, X는 안 먹은 날" viewBox="0 0 390 ' + (top + maxLen * step + 12) + '">' + out + icons + '</svg>');
+  put($('cal'), '<svg role="img" aria-label="냠냠 달력. 몸이 볼록한 날이 먹은 날, X는 안 먹은 날" viewBox="0 0 390 ' + (top + maxLen * step + 12) + '">' + out + icons + '</svg>');
   $('newer').disabled = S.off <= 0;
   $('span').textContent = sl(plus(t0, 1 - maxLen)) + ' ~ ' + sl(t0);
   feeds();
   $('c-logs').hidden = S.cal === 'month'; put($('alllogs'), listOf(one ? of(one.id) : logs, !one));
 }
-const todayFeed = (id) => logs.find((l) => l.snake === id && l.kind === '먹이' && l.date === today());
+const todayFeed = (id) => of(id, '먹이').find((l) => l.date === today());
 const usual = (s) => { const r = advise(s), a = of(s.id, '먹이').find((l) => l.data.result === 'ate' && l.data.prey); return a ? { prey: a.data.prey, count: a.data.count || 1, seen: true } : r.prey ? { prey: r.prey.name, count: r.prey.n } : { prey: '', count: 1 }; };
+const due = () => snakes.filter((s) => { const o = status(s); return o.next && o.dd <= 0 && !todayFeed(s.id); });
 function feeds() {
-  put($('feeds'), snakes.map((s) => {
+  const hungry = due(), sure = hungry.filter((s) => usual(s).prey), rank2 = (s) => todayFeed(s.id) ? 1 : hungry.includes(s) ? 0 : 2, list = many() ? [...snakes].sort((x, y) => rank2(x) - rank2(y) || (status(x).dd ?? 999) - (status(y).dd ?? 999)) : snakes, first = many() && S.all !== 'feeds' ? Math.max(6, Math.min(12, hungry.length)) : 1e4;
+  put($('feedall'), sure.length > 2 ? '<button class="save" id="fa" data-act="feedall">꼬르륵한 ' + sure.length + '마리 모두 냠냠</button>' : '');
+  put($('feeds'), list.slice(0, first).map((s) => {
     const l = todayFeed(s.id), res = l && l.data.result, o = status(s), u = usual(s);
-    const sub = res === 'ate' ? preyText(l.data) + ' 냠냠' : res === 'refused' ? '오늘은 밥투정' : res === 'regurg' ? TIP.sick : (u.prey ? (u.seen ? '지난번 ' : TIP.first) + esc(u.prey) + (u.count > 1 ? ' ' + u.count + '마리' : '') : '먹이 종류 고르기') + (o.next ? ' · ' + (o.dd <= 0 ? '<span style="white-space:nowrap">꼬르륵!</span>' : md(o.next[0]) + '쯤') : '');
-    return '<div class="frow">' + sprite(s, 54) + '<button class="t" id="ft-' + s.id + '" data-act="feededit" data-id="' + s.id + '">' + esc(s.name) + '<small>' + sub + '</small></button><button class="no" id="fn-' + s.id + '" data-act="refuse" data-id="' + s.id + '" aria-pressed="' + (res === 'refused') + '">' + '밥투정' + '</button><button class="sw" role="switch" id="fs-' + s.id + '" data-act="feed" data-id="' + s.id + '" aria-checked="' + (res === 'ate') + '" aria-label="' + esc(s.name) + ' 오늘 먹음" style="--on:' + esc(s.bg) + '"><i>' + (res === 'ate' ? sprite(s, 26) : icon('먹이', 24)) + '</i></button></div>';
-  }).join(''));
+    const sub = res === 'ate' ? preyText(l.data) + ' 냠냠' : res === 'refused' ? '오늘은 밥투정' : res === 'regurg' ? TIP.sick : (u.prey ? (u.seen ? '지난번 ' : TIP.first) + esc(u.prey) + (u.count > 1 ? ' ' + amount(u.prey, u.count) : '') : '먹이 종류 고르기') + (o.next ? ' · ' + (o.dd <= 0 ? '<span style="white-space:nowrap">꼬르륵!</span>' : md(o.next[0]) + '쯤') : '');
+    return '<div class="frow">' + sprite(s, 54) + '<button class="t" id="ft-' + s.id + '" data-act="feededit" data-id="' + s.id + '">' + esc(s.name) + '<small>' + sub + '</small></button><button class="no" id="fn-' + s.id + '" data-act="refuse" data-id="' + s.id + '" aria-pressed="' + (res === 'refused') + '">' + '밥투정' + '</button><button class="sw" role="switch" id="fs-' + s.id + '" data-act="feed" data-id="' + s.id + '" aria-checked="' + (res === 'ate') + '" aria-label="' + esc(s.name) + ' 오늘 먹음" style="--on:' + esc(s.bg) + '"><i>' + (res === 'ate' ? sprite(s, 26) : preyIcon(u.prey || (s.species === 'egg' ? '메추리알' : ''), 24)) + '</i></button></div>';
+  }).join('') + (many() ? '<button class="more" id="feeds-all" data-act="all" data-k="feeds">' + (S.all === 'feeds' ? '접기' : (list.length - first) + '마리 더 보기') + '</button>' : ''));
 }
 
 /* ---------- 기록 ---------- */
-const isHog = (id) => sn(id)?.species === 'hog';
+const isHog = () => false;
 function fresh(kind = S.kind) { S.d = { when: S.keep }; if (kind === '먹이' && sn(S.who)) { const u = usual(sn(S.who)); S.d = { when: S.keep, ate: true, prey: u.prey, count: u.count }; } }
 const typing = (el) => { const f = document.activeElement; return el.contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName); };
+const SOLO = ['무게', '핸들링']; // different for every snake, so never saved for several at once
 function record(quiet) {
   if (!sn(S.who)) { S.who = snakes[0]?.id || ''; if (S.who && !S.d.id) fresh(); }
-  put($('r-who'), snakes.map((s) => '<button class="tile s" id="w-' + s.id + '" data-act="who" data-id="' + s.id + '" aria-pressed="' + (s.id === S.who) + '">' + sprite(s, 54) + esc(s.name) + '</button>').join(''));
-  put($('r-kind'), KINDS.map((k, i) => '<button class="tile" id="k-' + i + '" data-act="kind" data-k="' + k + '" aria-pressed="' + (k === S.kind) + '">' + icon(k, 33) + SAY[k] + '</button>').join(''));
+  S.also = S.also.filter(sn); const team = !S.d.id && S.also.length > 1 ? S.also.map(sn) : null; if (team && SOLO.includes(S.kind)) { S.kind = '청소'; S.d = { when: S.keep }; }
+  $('r-who').classList.toggle('bar1', !!team || many());
+  if (team || many()) { const w = team || [sn(S.who)].filter(Boolean); put($('r-who'), w.length ? '<button class="whobar" id="r-find" data-act="find" data-k="who">' + w.slice(0, 3).map((s) => sprite(s, 54)).join('') + '<span>' + esc(some(w.map((s) => s.name), 2)) + '</span><u>바꾸기</u></button>' : ''); }
+  else put($('r-who'), snakes.map((s) => '<button class="tile s" id="w-' + s.id + '" data-act="who" data-id="' + s.id + '" aria-pressed="' + (s.id === S.who) + '">' + sprite(s, 54) + esc(s.name) + '</button>').join(''));
+  put($('r-many'), snakes.length > 1 && !team && !many() && !S.d.id ? '<button class="ghost" id="r-multi" data-act="findmany">여러 마리 한 번에 기록하기</button>' : '');
+  put($('r-kind'), KINDS.map((k, i) => '<button class="tile"' + (team && SOLO.includes(k) ? ' disabled' : '') + ' id="k-' + i + '" data-act="kind" data-k="' + k + '" aria-pressed="' + (k === S.kind) + '">' + icon(k, 33) + SAY[k] + '</button>').join(''));
   if (!S.who) { put($('r-box'), '<p>먼저 사육장에서 뱀을 추가해 주세요.</p>'); return; }
   if (!(quiet && typing($('r-box')))) box();
   extra();
@@ -410,14 +448,14 @@ function box() {
   const d = S.d, s = sn(S.who); if (!s) return;
   const o = status(s), k = S.kind; let h = '';
   if (k === '먹이') {
-    const all = [...RAT, ...MOUSE].map((x) => x[0]).concat(OTHER), custom = d.other || (d.prey && !all.includes(d.prey));
+    const all = [...RAT, ...MOUSE].map((x) => x[0]).concat(OTHER, EGGS), custom = d.other || (d.prey && !all.includes(d.prey));
     const op = (n, t) => '<option value="' + esc(n) + '"' + (!custom && d.prey === n ? ' selected' : '') + '>' + esc(t || n) + '</option>', gr = (x) => op(x[0], x[0] + (x[1] ? ' (' + x[1] + '~' + x[2] + 'g)' : ''));
     h += TIP.meal(o, d);
     h += toggle('t-ate', 'dt-ate', d.ate, '냠냠 먹었어요', d.ate ? '' : '끄면 밥투정으로 기록해요', '', s.bg);
     h += toggle('t-reg', 'dt-regurg', d.regurg, '토했어요', d.regurg ? TIP.regurg : '', '', '#d8432f');
-    h += line('먹이', '<select id="i-prey" data-k="preysel" aria-label="먹이 종류"><option value=""' + (!d.prey && !custom ? ' selected' : '') + '>고르기</option><optgroup label="래트">' + RAT.map(gr).join('') + '</optgroup><optgroup label="마우스">' + MOUSE.map(gr).join('') + '</optgroup><optgroup label="그 밖에">' + OTHER.map((x) => op(x)).join('') + '<option value="__"' + (custom ? ' selected' : '') + '>직접 적기</option></optgroup></select>' + (custom ? '' : ''));
+    h += line('먹이', '<select id="i-prey" data-k="preysel" aria-label="먹이 종류"><option value=""' + (!d.prey && !custom ? ' selected' : '') + '>고르기</option><optgroup label="래트">' + RAT.map(gr).join('') + '</optgroup><optgroup label="마우스">' + MOUSE.map(gr).join('') + '</optgroup><optgroup label="알">' + EGGS.map((x) => op(x)).join('') + '</optgroup><optgroup label="그 밖에">' + OTHER.map((x) => op(x)).join('') + '<option value="__"' + (custom ? ' selected' : '') + '>직접 적기</option></optgroup></select>' + (custom ? '' : ''));
     if (custom) h += line('이름', '<input id="i-pname" data-k="prey" aria-label="먹이 이름" value="' + esc(d.prey || '') + '">');
-    if (d.ate) h += line('몇 마리', field('count', '마리'));
+    if (d.ate) h += line('개수', field('count', isEgg(d.prey) ? '개' : '마리'));
   } else if (k === '탈피') {
     h += TIP.shed(o, s);
     h += line('상태', opts('stage', ['눈 뿌예짐', '허물 벗음', '조각 남음']));
@@ -428,12 +466,12 @@ function box() {
   else if (k === '무게') { const w = weigh(s); h += line('무게', field('g', 'g', w ? '지난번 ' + w.data.g : '')) + line('길이', field('cm', 'cm')) + TIP.weigh; }
   else if (k === '온습도') h += line('따뜻한 쪽', field('hot', '℃')) + line('시원한 쪽', field('cool', '℃')) + line('습도', field('hum', '%'));
   else if (k === '청소') h += line('한 일', opts('did', ['물 갈기', '부분 청소', '바닥재 교체', '소독'], 1));
-  else if (k === '핸들링') h += guard(o) + line('시간', field('min', '분')) + line('반응', opts('react', ['순함', '감김', '공처럼 말림', '긴장함', '쉭쉭거림', '물려고 함'], 1));
+  else if (k === '핸들링') h += guard(o) + line('시간', field('min', '분')) + line('반응', opts('react', ['순함', '감김', '공처럼 말림', '긴장함', '쉭쉭거림', ...(s.species === 'hog' ? ['죽은 척'] : []), '물려고 함'], 1));
   h += line('언제', '<div class="opts"><button class="opt" id="when0" data-act="when" data-t="" aria-pressed="' + !d.when + '">지금</button><button class="opt" id="when1" data-act="when" data-t="1" aria-pressed="' + !!d.when + '">다른 때</button></div>');
   if (d.when) h += line('날짜', '<input type="datetime-local" id="i-when" data-k="when" aria-label="날짜와 시간" value="' + esc(d.when) + '" max="' + stamp() + '">');
   h += '<label class="line" style="grid-template-columns:62px minmax(0,1fr)"><span>메모</span><textarea id="i-memo" data-k="memo" placeholder="남기고 싶은 말">' + esc(d.memo || '') + '</textarea></label>';
   fill($('r-box'), h);
-  $('r-save').textContent = d.id ? '고친 내용 저장' : esc(s.name) + ' ' + SAY[k] + ' 기록하기';
+  $('r-save').textContent = d.id ? '고친 내용 저장' : (S.also.length > 1 ? S.also.length + '마리' : s.name) + ' ' + SAY[k] + ' 기록하기';
 }
 const guard = () => '';
 function extra() { put($('r-extra'), S.d.id ? '<button class="ghost" id="r-cancel" data-act="canceledit">고치기 그만두기</button>' : lastSaved ? '<p class="lead">방금 기록: ' + lastSaved + '</p>' : ''); }
@@ -449,67 +487,24 @@ async function save() {
   else if (k === '핸들링') { data = { react: d.react || [] }; if (num(d.min)) data.min = num(d.min); if (!data.min && !data.react.length) bad = '시간이나 반응을 적어 주세요'; }
   else { data = {}; if (!(d.memo || '').trim()) bad = '메모를 적어 주세요'; }
   if (bad) return toast(bad);
+  if (!d.id && S.also.length > 1) { // the same thing for several snakes, each with a record of its own
+    const at = d.when || stamp(), ids = S.also.map((x) => [newId(), x]), n = ids.length;
+    if (await write(async () => { for (const [i, x] of ids) await db.doc('logs/' + i).set({ snake: x, kind: k, at, date: at.slice(0, 10), data, memo: (d.memo || '').trim(), by: 'me', ts: Date.now() }); }, n + '마리 ' + SAY[k] + ' 저장했어요', () => write(async () => { for (const [i] of ids) await db.doc('logs/' + i).delete(); }, '되돌렸어요'))) { S.keep = ''; S.also = []; lastSaved = n + '마리 ' + SAY[k]; fresh(); draw(); }
+    return;
+  }
   const at = d.when || stamp(), id = d.id || newId(), l = { snake: s.id, kind: k, at, date: at.slice(0, 10), data, memo: (d.memo || '').trim(), by: 'me' };
   if (await putLog(id, l, s.name + ' ' + SAY[k] + ' 저장했어요')) { S.keep = ''; lastSaved = esc(s.name) + ' ' + SAY[k] + (sum(l) ? ', ' + sum(l) : ''); fresh(); draw(); }
 }
 function edit(id) {
   const l = logs.find((x) => x.id === id); if (!l) return;
   const base = { id, when: l.at, memo: l.memo || '' };
-  if (l.kind === '핸들링' && l.data.acts) { S.actor = l.snake; S.p = { ...base, acts: [...l.data.acts], min: l.data.min || '', calm: l.data.calm || '', bite: !!l.data.bite }; return go('play'); }
-  S.who = l.snake; S.kind = l.kind;
+  S.who = l.snake; S.kind = l.kind; S.also = [];
   S.d = { ...base, ...JSON.parse(JSON.stringify(l.data)) };
   if (l.kind === '먹이') { S.d.ate = l.data.result === 'ate'; S.d.regurg = l.data.result === 'regurg'; S.d.count = l.data.count || 1; }
   go('record');
 }
 
-/* ---------- 연극: 호그노즈 핸들링 ---------- */
-const level = (acts) => ACTS.reduce((m, a, i) => (acts || []).includes(a.k) ? i + 1 : m, 0);
-function stageArt(s, k) {
-  const R = (x, y, w, h, c) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + c + '"/>'; let o = R(0, 0, 96, 60, '#2a0810');
-  for (let y = 6; y < 47; y++) { const w = 10 + y * 0.62; o += R(Math.round(48 - w), y, Math.round(w * 2), 1, '#5a2430'); }
-  o += R(0, 45, 96, 15, '#6b3b22') + R(0, 45, 96, 1, '#a0683c'); for (let x = 5; x < 96; x += 12) o += R(x, 46, 1, 14, '#55301c');
-  o += '<ellipse cx="48" cy="48" rx="31" ry="4" fill="#c98a52"/>';
-  o += '<g transform="translate(26 ' + (k === 'dead' ? 17 : 13) + ') scale(2)">' + pix(ART.pose[k], pals(s)) + '</g>';
-  for (const [a, dir] of [[0, 1], [96, -1]]) for (let i = 0; i < 6; i++) { const w = 3, x = dir > 0 ? a + i * w : a - (i + 1) * w; o += R(x, 0, w, 52 - i * 2, i % 2 ? '#c62d3e' : '#a11f30'); }
-  for (let x = 0; x < 96; x += 12) o += R(x, 0, 12, 7, '#d8394a') + R(x + 1, 7, 10, 2, '#d8394a') + R(x + 3, 9, 6, 1, '#d8394a') + R(x, 5, 12, 1, '#ffd34d');
-  return '<svg role="img" aria-label="무대 위의 ' + esc(s.name) + '" viewBox="0 0 96 60" shape-rendering="crispEdges">' + o + '</svg>';
-}
-const blankP = () => ({ when: S.keep, acts: [], min: '', calm: '', bite: false, memo: '' });
-function play() {
-  S.p = S.p || blankP();
-  const hogs = snakes.filter((s) => s.species === 'hog');
-  if (!isHog(S.actor)) S.actor = hogs[0]?.id || '';
-  const s = sn(S.actor), P = S.p;
-  if (!s) { put($('p-who'), ''); put($('p-stage'), ''); $('p-say').textContent = ready ? '호그노즈가 있으면 여기서 손산책 때 보여 준 허풍을 기록할 수 있어요.' : '불러오는 중이에요…'; ['p-acts', 'p-time', 'p-hist'].forEach((i) => put($(i), '')); $('p-save').hidden = true; return; }
-  $('p-save').hidden = false;
-  put($('p-who'), hogs.map((h) => '<button class="tile" id="a-' + h.id + '" data-act="actor" data-id="' + h.id + '" aria-pressed="' + (h.id === s.id) + '">' + sprite(h, 46) + esc(h.name) + '</button>').join(''));
-  const v = level(P.acts), o = status(s), top = v ? ACTS[v - 1] : null;
-  put($('p-stage'), stageArt(s, top ? top.k : 'calm') + '<p class="award">' + (top ? top.a + ' ' : '얌전상 ') + esc(s.name) + '</p>');
-  const block = guard(o).replace(/<\/p><p class="note">/g, ' ').replace(/<[^>]+>/g, '');
-  $('p-say').textContent = P.bite ? TIP.bite : block && !P.id ? block : TIP.say[v];
-  put($('p-acts'), ACTS.map((a) => toggle('act-' + a.k, 'act-' + a.k, P.acts.includes(a.k), a.n, a.d, pose(s, a.k, 62))).join('') + toggle('act-bite', 'bite', P.bite, '진짜로 물었어요', '연기 말고 실제로 물림', '<span></span>'));
-  if (!typing($('p-time'))) clock();
-  $('p-save').textContent = P.id ? '고친 공연 저장' : '오늘 공연 기록하기';
-  const h = of(s.id, '핸들링').filter((l) => l.data.acts), last = h.slice(0, 8).reverse(), avg = (a) => a.reduce((x, l) => x + level(l.data.acts), 0) / a.length;
-  let say = '공연을 두 번 넘게 기록하면 허풍이 줄어드는지 볼 수 있어요.';
-  if (h.length >= 6) { const a = avg(h.slice(0, 3)), b = avg(h.slice(3, 6)); say = a < b - 0.4 ? TIP.less : a > b + 0.4 ? TIP.more : '허풍이 비슷하게 이어지고 있어요.'; } else if (h.length >= 2) say = '막대가 높을수록 허풍이 심했던 날이에요.';
-  put($('p-hist'), '<h2>지난 공연</h2><p>' + say + '</p>' + (last.length > 1 ? '<div class="bars">' + last.map((l) => { const n = level(l.data.acts); return '<div><i style="height:' + (6 + n * 16) + 'px"></i>' + sl(l.date) + '</div>'; }).join('') + '</div>' : '') + (h.length ? listOf(h) : ''));
-}
-const running = () => timer && timer.id === S.actor;
-const clockText = () => { const n = running() ? Math.floor((Date.now() - timer.t) / 1000) : (num(S.p.min) || 0) * 60; return pad(Math.floor(n / 60)) + ':' + pad(n % 60); };
-function clock() {
-  const P = S.p;
-  fill($('p-time'), '<div class="clock"><b id="p-clock">' + clockText() + '</b><button id="p-run" data-act="run">' + (running() ? '끝내기' : '공연 시작') + '</button></div><p id="p-hint">' + (running() ? TIP.run : '시작을 누르면 시간을 재 드려요. 직접 적어도 돼요.') + '</p>' + line('시간', '<div class="unit"><input id="q-min" data-p="min" type="number" inputmode="decimal" min="0" value="' + esc(P.min) + '" aria-label="핸들링 시간"><span>분</span></div>') + line('진정까지', '<div class="unit"><input id="q-calm" data-p="calm" type="number" inputmode="decimal" min="0" value="' + esc(P.calm) + '" aria-label="진정하기까지 걸린 시간"><span>분</span></div>') + line('언제', '<div class="opts"><button class="opt" id="pw0" data-act="pwhen" data-t="" aria-pressed="' + !P.when + '">지금</button><button class="opt" id="pw1" data-act="pwhen" data-t="1" aria-pressed="' + !!P.when + '">다른 때</button></div>') + (P.when ? line('날짜', '<input type="datetime-local" id="q-when" data-p="when" aria-label="날짜와 시간" value="' + esc(P.when) + '" max="' + stamp() + '">') : '') + '<label class="line"><span>메모</span><textarea id="q-memo" data-p="memo" placeholder="관람평">' + esc(P.memo || '') + '</textarea></label>' + (P.id ? '<button class="ghost" id="p-cancel" data-act="cancelplay">고치기 그만두기</button>' : ''));
-}
-async function savePlay() {
-  const P = S.p, s = sn(S.actor); if (!s) return;
-  if (running()) stopRun();
-  const data = { acts: ACTS.map((a) => a.k).filter((k) => P.acts.includes(k)), bite: !!P.bite }; if (num(P.min)) data.min = num(P.min); if (num(P.calm)) data.calm = num(P.calm);
-  const at = P.when || stamp();
-  if (await putLog(P.id || newId(), { snake: s.id, kind: '핸들링', at, date: at.slice(0, 10), data, memo: (P.memo || '').trim(), by: 'me' }, s.name + ' 공연을 저장했어요')) { S.keep = ''; S.p = blankP(); clock(); draw(); }
-}
-function stopRun() { S.p.min = Math.max(1, Math.round((Date.now() - timer.t) / 6e4)); timer = null; store.set('snake-timer', null); }
-setInterval(() => { if (S.view === 'play' && running() && $('p-clock')) { $('p-clock').textContent = clockText(); if (TIP.long && Date.now() - timer.t > 6e5) $('p-hint').textContent = TIP.long; } }, 1000);
+const level = () => 0;
 
 /* ---------- 한 마리 ---------- */
 function detail() {
@@ -635,25 +630,24 @@ const WARDROBE = {
   wsw: step((b) => paint(b.dataset.c)), wkeep: () => { const c = colourOf(); return savePal([c, ...mine].slice(0, 40), '내 색에 넣었어요').then(dress); }, wdrop: () => { const c = colourOf(); return savePal(mine.filter((x) => x !== c), '내 색에서 뺐어요').then(dress); },
   wbuild: step((b) => { W.look.build = +b.dataset.i; }), wbody: step((b) => { W.look.body = b.dataset.k; }), wset: step((b) => { W.look = { ...DRESS.preset(W.look.body, +b.dataset.i), build: W.look.build }; W.sel = ''; }), wroom: step((b) => { W.scene = b.dataset.k; }),
   wundo: () => { const x = W.hist.pop(); if (!x) return; [W.look, W.bg, W.scene] = JSON.parse(x); W.hold = ''; if (/^\d+$/.test(W.sel) && !layerAt()) W.sel = ''; dress(); },
-  wsave: async () => { const s = sn(W.id); if (!s) return; const was = strip(s), id = s.id; if (!dirty()) { W = null; return go('snake', id); } if (await write(() => db.doc('snakes/' + id).set({ ...was, look: W.look, bg: W.bg, scene: W.scene, w: THICK[W.look.build] }), s.name + ' 새 옷 완성!', () => write(() => db.doc('snakes/' + id).set(was), '되돌렸어요'))) { W = null; go('snake', id); } },
+  wsave: async () => { const s = sn(W.id); if (!s) return; const was = strip(s), id = s.id; if (!dirty()) { W = null; return go('snake', id); } if (await write(() => db.doc('snakes/' + id).set({ ...was, look: W.look, bg: W.bg, scene: W.scene, w: lookOf(s).build === W.look.build ? s.w || THICK[W.look.build] : THICK[W.look.build] }), s.name + ' 새 옷 완성!', () => write(() => db.doc('snakes/' + id).set(was), '되돌렸어요'))) { W = null; go('snake', id); } },
   wquit: (b) => { const id = S.id; if (dirty() && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '고친 걸 버릴까요?'; setTimeout(() => { delete b.dataset.sure; b.textContent = '← 그만두기'; }, 3500); return; } delete b.dataset.sure; b.textContent = '← 그만두기'; W = null; go('snake', id); }
 };
 
 /* ---------- moving about ---------- */
-const VIEWS = ['home', 'food', 'calendar', 'record', 'play', 'snake', 'report', 'dress', 'new'];
+const VIEWS = ['home', 'food', 'calendar', 'record', 'snake', 'report', 'dress', 'new'];
 function draw(quiet) {
   document.body.dataset.view = S.view;
   VIEWS.forEach((v) => { $('v-' + v).hidden = v !== S.view; });
   document.querySelectorAll('nav button').forEach((a) => { const on = a.dataset.v === ({ snake: 'home', dress: 'home', new: 'home', report: 'calendar' }[S.view] || S.view); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.querySelector('nav [data-v=play]').hidden = ready && !snakes.some((s) => s.species === 'hog');
   const d = new Date(); document.querySelectorAll('.today').forEach((t) => { t.textContent = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + '일월화수목금토'[d.getDay()]; });
-  ({ home, food, calendar, record, play, snake: detail, report, dress, new: arrive })[S.view](quiet);
+  ({ home, food, calendar, record, snake: detail, report, dress, new: arrive })[S.view](quiet);
 }
 function go(view, id) { const h = view === 'snake' || view === 'dress' ? '#' + view + '-' + id : '#' + view; if (location.hash !== h) location.hash = h; route(h); }
 function route(to) {
   const h = (typeof to === 'string' ? to : location.hash).slice(1), one = /^(snake|dress)-(.+)$/.exec(h), v = one ? one[1] : VIEWS.includes(h) && h !== 'snake' && h !== 'dress' ? h : 'home', moved = v !== S.view || !!one && one[2] !== S.id;
   S.view = v; if (one) S.id = one[2];
-  if (moved) { endDeco(); S.more = FEW; S.open = ''; live = {}; if (v !== 'record' && v !== 'play') S.keep = ''; }
+  if (moved) { S.all = ''; S.hold = null; if (v !== 'record') S.also = []; endDeco(); S.more = FEW; S.open = ''; live = {}; if (v !== 'record' && v !== 'play') S.keep = ''; }
   draw(); if (moved) scrollTo(0, 0);
 }
 const BACKUP = {
@@ -666,9 +660,10 @@ const BACKUP = {
   apply: async () => { let x = null; try { x = LOCAL.check(JSON.parse($('l-text').value)); } catch { /* not a backup */ } if (!x) { $('l-say').textContent = '백업 글이 아니거나 일부가 잘렸어요. 다시 넣어 주세요.'; return; } const was = LOCAL.dump(); LOCAL.load(x); $('load').close(); toast('백업에서 불러왔어요', () => { LOCAL.load(LOCAL.check(was)); toast('되돌렸어요'); }); go('home'); }
 };
 $('l-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('l-text').value = await f.text(); });
+const PLAY = () => {};
 const DO = {
   go: (b) => go(b.dataset.v), snake: (b) => go('snake', b.dataset.id), undo: () => { const u = undo; $('toast').hidden = true; undo = null; if (u) u(); },
-  recfor: (b) => { S.keep = ''; S.who = b.dataset.id; if (S.kind === '핸들링' && isHog(S.who)) S.kind = '먹이'; fresh(); go('record'); },
+  recfor: (b) => { S.keep = ''; S.also = []; S.who = b.dataset.id; if (S.kind === '핸들링' && isHog(S.who)) S.kind = '먹이'; fresh(); go('record'); },
   more: () => { S.more += 20; draw(); }, fold: () => { S.more = FEW; draw(); }, open: (b) => { S.open = S.open === b.dataset.id ? '' : b.dataset.id; draw(); }, edit: (b) => edit(b.dataset.id), del: (b) => dropLog(b.dataset.id, '기록을 지웠어요'),
   cal: (b) => { if (b.dataset.k === 'report') return go('report'); S.cal = b.dataset.k; store.set('snake-cal', S.cal); go('calendar'); }, deco: () => { E = (deco[S.month]?.items || []).map((q) => ({ ...q })); pick = -1; decorate(); }, undeco: () => { endDeco(); toast('다이어리를 저장했어요'); },
   stick: (b) => { if (E.length >= 60) return toast('한 달에 60개까지 붙일 수 있어요'); const p = $('page').getBoundingClientRect(), y = Math.min(p.height, Math.max(40, innerHeight * 0.36 - p.top)) / p.width; E.push({ k: b.dataset.k, x: 0.3 + Math.random() * 0.4, y, r: Math.round(Math.random() * 24 - 12), s: 1 }); pick = E.length - 1; decorate(); keepE(); },
@@ -676,38 +671,40 @@ const DO = {
   repcopy: () => paper(monthName(S.month) + ' 정리', reportText()), day: (b) => { S.day = b.dataset.d; draw(); $('m-day').scrollIntoView({ block: 'nearest' }); },
   month: (b) => { endDeco(); const [y, m] = S.month.split('-').map(Number), d = new Date(y, m - 1 + +b.dataset.n, 1); S.month = ymd(d).slice(0, 7); S.day = S.month === today().slice(0, 7) ? today() : ymd(d); draw(); },
   recday: () => { S.keep = S.day === today() ? '' : S.day + 'T20:00'; fresh(); S.p = null; go('record'); },
-  did: (b) => { const s = sn(b.dataset.id), k = b.dataset.k; if (k === 'feed') return DO.feed(b); if (k === 'weigh') { S.keep = ''; S.who = s.id; S.kind = '무게'; fresh(); return go('record'); } const at = stamp(); return putLog(newId(), { snake: s.id, kind: '청소', at, date: at.slice(0, 10), data: { did: ['물 갈기'] }, memo: '', by: 'me' }, s.name + ' 새 물로 갈아 줬어요'); },
+  did: (b) => { const s = sn(b.dataset.id), k = b.dataset.k; if (k === 'feed') return DO.feed(b); if (k === 'weigh') { S.keep = ''; S.also = []; S.who = s.id; S.kind = '무게'; fresh(); return go('record'); } const at = stamp(); return putLog(newId(), { snake: s.id, kind: '청소', at, date: at.slice(0, 10), data: { did: ['물 갈기'] }, memo: '', by: 'me' }, s.name + ' 새 물로 갈아 줬어요'); },
   cell: (b) => { S.ice = S.ice === b.dataset.id ? '' : b.dataset.id; draw(); }, 
   ice: (b) => { const f = $('ice-n'), n = parseInt(f.value, 10) || 0; if (document.activeElement === f) f.blur(); iceSet(S.ice, n + +b.dataset.n); },
   care: () => paper('돌봄 쪽지', careNote()), dump: () => paper('기록 전체', csv()), shut: () => $('paper').close(),
   ...BACKUP,
   copy: async () => { try { await navigator.clipboard.writeText($('d-text').value); $('d-copy').textContent = '복사했어요'; } catch { $('d-text').focus(); $('d-text').select(); $('d-copy').textContent = '글자를 길게 눌러 복사해 주세요'; } },
   page: (b) => { S.off = Math.max(0, S.off + +b.dataset.n); draw(); },
-  one: (b) => { S.one = b.dataset.id; S.more = FEW; S.open = ''; draw(); },
-  feed: (b) => { const s = sn(b.dataset.id), l = todayFeed(s.id); if (l && l.data.result === 'ate') return dropLog(l.id, s.name + ' 냠냠 기록을 껐어요'); const u = usual(s); if (!u.prey) { S.who = s.id; S.kind = '먹이'; fresh(); toast('처음이라 먹이 종류를 골라 주세요'); return go('record'); } const at = stamp(); putLog(l ? l.id : newId(), { snake: s.id, kind: '먹이', at, date: at.slice(0, 10), data: { result: 'ate', prey: u.prey, count: u.count }, memo: l?.memo || '', by: 'me' }, s.name + ' ' + u.prey + ' ' + u.count + '마리 냠냠!'); },
+  one: (b) => { S.one = b.dataset.id; S.more = FEW; S.open = ''; const i = snakes.findIndex((s) => s.id === S.one); if (i >= 0) S.pk = Math.floor(i / 5); draw(); },
+  pack: (b) => { S.pk += +b.dataset.n; draw(); }, size: () => { S.size = !S.size; draw(); }, big: () => { S.big = !S.big; store.set('snake-big', S.big); draw(); }, only: (b) => { S.only = b.dataset.k; draw(); }, all: (b) => { S.all = S.all === b.dataset.k ? '' : b.dataset.k; draw(); },
+  find: (b) => { F = { k: b.dataset.k, multi: b.dataset.k === 'who' && S.also.length > 1, set: [...S.also] }; $('p-q').value = ''; finder(); $('finder').showModal(); }, findmany: () => { F = { k: 'who', multi: true, set: S.who ? [S.who] : [] }; $('p-q').value = ''; finder(); $('finder').showModal(); }, fshut: () => $('finder').close(),
+  fmulti: () => { F.multi = !F.multi; F.set = F.multi && S.who ? [S.who] : []; finder(); }, fall: () => { const l = snakes.filter((s) => found(s, $('p-q').value)).map((s) => s.id), rest = l.filter((x) => !F.set.includes(x)); F.set = rest.length ? [...F.set, ...rest] : F.set.filter((x) => !l.includes(x)); finder(); },
+  fdone: () => { $('finder').close(); if (F.set.length === 1) { S.also = []; return DO.who({ dataset: { id: F.set[0] } }); } S.also = [...F.set]; S.who = F.set[0]; fresh(); draw(); },
+  pick: (b) => { const id = b.dataset.id; if (F.multi) { F.set = F.set.includes(id) ? F.set.filter((x) => x !== id) : [...F.set, id]; return finder(); } $('finder').close(); if (F.k === 'who') S.also = []; return DO[F.k](b); },
+  feedall: () => { const l = due().map((s) => [newId(), s, usual(s)]).filter((x) => x[2].prey), at = stamp(); return l.length && write(async () => { for (const [i, s, u] of l) await db.doc('logs/' + i).set({ snake: s.id, kind: '먹이', at, date: at.slice(0, 10), data: { result: 'ate', prey: u.prey, count: u.count }, memo: '', by: 'me', ts: Date.now() }); }, l.length + '마리 냠냠!', () => write(async () => { for (const [i] of l) await db.doc('logs/' + i).delete(); }, '되돌렸어요')); },
+  feed: (b) => { const s = sn(b.dataset.id), l = todayFeed(s.id); if (l && l.data.result === 'ate') return dropLog(l.id, s.name + ' 냠냠 기록을 껐어요'); const u = usual(s); if (!u.prey) { S.also = []; S.who = s.id; S.kind = '먹이'; fresh(); toast('처음이라 먹이 종류를 골라 주세요'); return go('record'); } const at = stamp(); putLog(l ? l.id : newId(), { snake: s.id, kind: '먹이', at, date: at.slice(0, 10), data: { result: 'ate', prey: u.prey, count: u.count }, memo: l?.memo || '', by: 'me' }, s.name + ' ' + u.prey + ' ' + amount(u.prey, u.count) + ' 냠냠!'); },
   refuse: (b) => { const s = sn(b.dataset.id), l = todayFeed(s.id); if (l && l.data.result === 'refused') return dropLog(l.id, s.name + ' 밥투정 기록을 껐어요'); const at = stamp(); putLog(l ? l.id : newId(), { snake: s.id, kind: '먹이', at, date: at.slice(0, 10), data: { result: 'refused', prey: usual(s).prey }, memo: l?.memo || '', by: 'me' }, s.name + ' 밥투정으로 기록했어요'); },
-  feededit: (b) => { const l = todayFeed(b.dataset.id); if (l) return edit(l.id); S.keep = ''; S.who = b.dataset.id; S.kind = '먹이'; fresh(); go('record'); },
-  who: (b) => { S.who = b.dataset.id; if (S.kind === '핸들링' && isHog(S.who)) { S.kind = '먹이'; fresh(); S.actor = b.dataset.id; S.p = blankP(); return go('play'); } fresh(); draw(); },
-  kind: (b) => { if (b.dataset.k === '핸들링' && isHog(S.who)) { S.actor = S.who; S.p = blankP(); return go('play'); } S.kind = b.dataset.k; fresh(); draw(); },
+  feededit: (b) => { const l = todayFeed(b.dataset.id); if (l) return edit(l.id); S.keep = ''; S.also = []; S.who = b.dataset.id; S.kind = '먹이'; fresh(); go('record'); },
+  who: (b) => { S.who = b.dataset.id; if (S.kind === '핸들링' && isHog(S.who)) return PLAY(b.dataset.id); fresh(); draw(); },
+  kind: (b) => { if (b.dataset.k === '핸들링' && isHog(S.who)) return PLAY(S.who); S.kind = b.dataset.k; fresh(); draw(); },
   opt: (b) => { const { k, t, m } = b.dataset, c = [].concat(S.d[k] || []); S.d[k] = m ? (c.includes(t) ? c.filter((x) => x !== t) : [...c, t]) : c.includes(t) ? '' : t; box(); },
   'dt-ate': () => { S.d.ate = !S.d.ate; if (S.d.ate) S.d.regurg = false; box(); }, 'dt-regurg': () => { S.d.regurg = !S.d.regurg; if (S.d.regurg) S.d.ate = false; box(); },
   when: (b) => { S.d.when = b.dataset.t ? S.d.when || stamp() : ''; box(); }, save, canceledit: () => { fresh(); draw(); },
-  pwhen: (b) => { S.p.when = b.dataset.t ? S.p.when || stamp() : ''; clock(); },
-  actor: (b) => { if (S.p && !S.p.id) S.actor = b.dataset.id; else { S.actor = b.dataset.id; S.p = blankP(); } clock(); draw(); },
-  bite: () => { S.p.bite = !S.p.bite; draw(); }, run: () => { if (running()) stopRun(); else { timer = { id: S.actor, t: Date.now() }; store.set('snake-timer', timer); } clock(); draw(); },
-  saveplay: savePlay, cancelplay: () => { S.p = blankP(); clock(); draw(); },
   add: () => { N = { kind: 'ball', name: '' }; go('new'); }, ...WARDROBE,
   delsnake: (b) => { const s = sn(S.id); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '정말 지우려면 한 번 더 눌러 주세요'; return; } go('home'); write(() => db.doc('snakes/' + s.id).delete(), s.name + '을(를) 지웠어요. 기록은 남아 있어요', () => write(() => db.doc('snakes/' + s.id).set(strip(s)), '되돌렸어요')); }
 };
-ACTS.forEach((a) => { DO['act-' + a.k] = () => { const p = S.p; p.acts = p.acts.includes(a.k) ? p.acts.filter((x) => x !== a.k) : [...p.acts, a.k]; draw(); }; });
 let busy = false;
 document.addEventListener('click', async (e) => { const b = e.target.closest('[data-act]'); const f = b && DO[b.dataset.act]; if (!f) return; if (b.dataset.act === 'go' || b.dataset.act === 'snake' || b.dataset.act === 'cal') return f(b); if (busy) return; busy = true; try { await f(b); } finally { busy = false; } });
-document.addEventListener('input', (e) => { const t = e.target; if (t.dataset.w) return tune(t); if (t.id === 'n-name') { N.name = t.value; return; } if (t.dataset.k && t.dataset.k !== 'preysel') S.d[t.dataset.k] = t.value; else if (t.dataset.p) { S.p[t.dataset.p] = t.value; if (t.dataset.p === 'min' && !running()) $('p-clock').textContent = clockText(); } else if (/^f-(age|unit|weight|species|animal|feedDays)$/.test(t.id)) { readForm(); recs(sn(S.id)); } });
-document.addEventListener('change', (e) => { const t = e.target; if (t.dataset.w) { W.hold = ''; return dress(); } if (t.dataset.k === 'preysel') { S.d.other = t.value === '__'; S.d.prey = t.value === '__' ? '' : t.value; box(); } else if (t.id === 'ice-n') iceSet(S.ice, parseInt(t.value, 10) || 0, true); else if (t.id.startsWith('f-')) commit(t.id); });
+document.addEventListener('input', (e) => { const t = e.target; if (t.dataset.w) return tune(t); if (t.id === 'q-home') { S.q = t.value; return herd(); } if (t.id === 'p-q') return finder(); if (t.dataset.z) { const s = sn(S.one); if (!s) return; if (!S.hold) S.hold = { len: s.len, w: s.w }; s[t.dataset.z] = +t.value; return calendar(); } if (t.id === 'n-name') { N.name = t.value; return; } if (t.dataset.k && t.dataset.k !== 'preysel') S.d[t.dataset.k] = t.value; else if (/^f-(age|unit|weight|species|animal|feedDays)$/.test(t.id)) { readForm(); recs(sn(S.id)); } });
+document.addEventListener('change', (e) => { const t = e.target; if (t.dataset.z) { const s = sn(S.one), was = S.hold, x = { [t.dataset.z]: +t.value }; S.hold = null; if (!s) return; const back = { [t.dataset.z]: was?.[t.dataset.z] ?? (t.dataset.z === 'w' ? 11 : 14) }; write(() => db.doc('snakes/' + s.id).update(x), s.name + ' 몸 크기를 바꿨어요', () => write(() => db.doc('snakes/' + s.id).update(back), '되돌렸어요')); return; } if (t.dataset.w) { W.hold = ''; return dress(); } if (t.dataset.k === 'preysel') { S.d.other = t.value === '__'; S.d.prey = t.value === '__' ? '' : t.value; box(); } else if (t.id === 'ice-n') iceSet(S.ice, parseInt(t.value, 10) || 0, true); else if (t.id.startsWith('f-')) commit(t.id); });
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (document.hidden) Object.keys(iceWait).forEach(iceSave); else draw(true); });
 
 /* ---------- start ---------- */
+const LOGS = 1e5;
 const note = (t) => { $('net').hidden = !t; $('net').textContent = t || ''; };
 async function start(saved) {
   if (saved && saved.S) { S = { ...S, ...saved.S }; }
@@ -722,7 +719,7 @@ async function start(saved) {
   db.collection('deco').onSnapshot((snap) => { if (!E) { deco = Object.fromEntries(rows(snap).map((d) => [d.id, { items: Array.isArray(d.items) ? d.items : [], note: String(d.note || '') }])); if (S.view === 'report') draw(true); } }, () => {});
   db.collection('palette').onSnapshot((snap) => { const p = rows(snap).find((x) => x.id === 'mine'); mine = [...new Set((Array.isArray(p?.colors) ? p.colors : []).map((c) => DRESS.hex(c, '')).filter(Boolean))].slice(0, 40); if (S.view === 'dress') dress(); }, () => {});
   db.collection('stock').onSnapshot((snap) => { stock = keepIce(rows(snap).filter((k) => k.prey && k.n >= 0)); foodToo(); }, () => {});
-  db.collection('logs').orderBy('at', 'desc').limit(1000).onSnapshot((snap) => { logs = rows(snap).filter((l) => l.at && l.date && KINDS.includes(l.kind)).map((l) => ({ ...l, data: l.data || {} })).sort((a, b) => a.at < b.at ? 1 : -1); got('l', snap); }, lost);
+  db.collection('logs').orderBy('at', 'desc').limit(LOGS).onSnapshot((snap) => { logs = rows(snap).filter((l) => l.at && l.date && KINDS.includes(l.kind)).map((l) => ({ ...l, data: l.data || {} })).sort((a, b) => a.at < b.at ? 1 : -1); got('l', snap); }, lost);
 }
 start({});
 }

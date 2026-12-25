@@ -1,5 +1,5 @@
 /* Costumes. A snake's look is a stack of layers over one plain body:
-   look {body:'ball'|'hog'|'corn'|'rat'|'king'|'milk'|'boa'|'sand', build:0|1|2, base, eye, layers:[bottom..top]}
+   look {body:'ball'|'hog'|'corn'|'rat'|'king'|'milk'|'boa'|'sand'|'egg', build:0|1|2, base, eye, layers:[bottom..top]}
    layer {p: pattern, c:'#hex', len, wide, n, at, side, head:bool, off:bool}   or   {p:'pen', c, px:['x,y', ...]}
      len 1..100 share of the space one copy may fill, wide 5..100 share of the body's thickness, n copies,
      at 0..100 slides along the body, side -100..100 slides across it, head: also covers the head */
@@ -31,6 +31,7 @@ const DRESS = (() => {
     king: [['띠무늬', '#2b1d18', '#d9b26a', [['band', '#fff2d2', { n: 7, len: 32 }]]], ['줄무늬', '#2b1d18', '#d9b26a', [['line', '#fff2d2', { wide: 34 }]]], ['검정', '#23232a', '#8a8a96', []]],
     milk: [['세 가지 색', '#d5382c', '#1c1410', [['band', '#1c1410', { n: 6, len: 66 }], ['band', '#fff2d2', { n: 6, len: 28 }], ['cap', '#1c1410', { len: 10 }]]], ['탠저린', '#f07a2a', '#1c1410', [['band', '#1c1410', { n: 6, len: 60 }], ['band', '#ffb25a', { n: 6, len: 26 }]]], ['알비노', '#ff8f78', '#d8332f', [['band', '#fff6ee', { n: 6, len: 45 }]]]],
     boa: [['노멀', '#c9ab86', '#1c1410', [['saddle', '#5a3a2a', { n: 6, wide: 100 }], ['patch', '#a8382c', { len: 24, at: 100 }]]], ['알비노', '#ffe9c7', '#d8433f', [['saddle', '#f2a25a', { n: 6, wide: 100 }], ['patch', '#f0693c', { len: 24, at: 100 }]]], ['하이포', '#e8b79a', '#1c1410', [['saddle', '#b8694c', { n: 6 }]]]],
+    egg: [['갈색 무늬', '#c9ae86', '#1c1410', [['saddle', '#6b4a30', { n: 9, len: 50, wide: 75 }]]], ['민무늬', '#b98a5e', '#1c1410', [['belly', '#efdcc0']]], ['붉은색', '#c96f4a', '#1c1410', [['dot', '#8a3a28', { n: 8 }]]]],
     sand: [['노멀', '#e8a05a', '#1c1410', [['saddle', '#5a3524', { n: 6, wide: 90 }], ['belly', '#fff0da']]], ['알비노', '#ffc98a', '#d8332f', [['saddle', '#fff0dc', { n: 6, wide: 90 }]]], ['검정', '#33302e', '#c9c2b4', [['belly', '#d9cdb8']]]]
   };
   const preset = (kind, i = 0) => { if (kind === 'etc') return { body: 'corn', build: 1, base: '#a9c79a', eye: '#1c1410', layers: [layer('belly', '#f3efcf')] }; const k = Object.hasOwn(SET, String(kind)) ? kind : 'corn', [, base, eye, ls] = SET[k][i] || SET[k][0]; return { body: k, build: 1, base, eye, layers: ls.map(([p, c, x]) => layer(p, c, x)) }; };
