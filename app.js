@@ -703,9 +703,22 @@ const BACKUP = {
   backup: () => { store.set('snake-backup', today()); paper('백업하기', JSON.stringify(LOCAL.dump())); $('d-file').hidden = false; draw(true); },
   tofile: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([$('d-text').value], { type: 'application/json' })); a.download = '뱀사육기록장-' + today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   restore: () => { $('l-text').value = ''; $('l-file').value = ''; $('l-say').textContent = ''; $('load').showModal(); }, unload: () => $('load').close(),
-  apply: async () => { let x = null; try { x = LOCAL.check(JSON.parse($('l-text').value)); } catch { /* not a backup */ } if (!x) { $('l-say').textContent = '백업 글이 아니거나 일부가 잘렸어요. 다시 넣어 주세요.'; return; } const was = LOCAL.dump(); LOCAL.load(x); $('load').close(); toast('백업에서 불러왔어요', () => { LOCAL.load(LOCAL.check(was)); toast('되돌렸어요'); }); go('home'); }
+  apply: async () => { let x = null; x = unpack($('l-text').value); if (!x) { $('l-say').textContent = seen($('l-text').value); return; } const was = LOCAL.dump(); LOCAL.load(x); $('load').close(); toast('백업에서 불러왔어요', () => { LOCAL.load(LOCAL.check(was)); toast('되돌렸어요'); }); go('home'); }
 };
-$('l-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('l-text').value = await f.text(); });
+// A pasted backup is read kindly: words around it, curly quotes, odd spaces and line breaks that a phone adds do no harm.
+function unpack(raw) {
+  const t = String(raw).replace(/[\u200b-\u200d\u2060\ufeff]/g, ''), a = t.search(/\{\s*["\u201c\u201d\u201e\u201f]app/), z = t.lastIndexOf('}'); if (a < 0 || z < a) return null;
+  const body = t.slice(a, z + 1), flat = body.replace(/[\u00a0\u2028\u2029\r\n\t]+/g, ' ');
+  for (const v of [body, flat, flat.replace(/[\u201c\u201d\u201e\u201f]/g, '"'), body.replace(/[\u00a0\u2028\u2029\r\n\t]+/g, '').replace(/[\u201c\u201d\u201e\u201f]/g, '"')]) { try { const x = LOCAL.check(JSON.parse(v)); if (x) return x; } catch { /* try the next way */ } }
+  return null;
+}
+function seen(raw) {
+  const t = String(raw).trim(), x = unpack(t); if (!t) return '';
+  if (x) { const k = Object.keys(x.docs), n = (c) => k.filter((p) => p.startsWith(c)).length; return '뱀 ' + n('snakes/') + '마리, 기록 ' + n('logs/') + '개를 찾았어요. 아래 버튼을 눌러 주세요.'; }
+  return /snake-log/.test(t) ? '글이 중간에 잘렸어요(' + t.length + '글자). 처음부터 끝까지 다시 복사해 주세요.' : '백업 글이 아니에요(' + t.length + '글자). ' + '{"app":"snake-log" 로 시작하는 글을 넣어 주세요.';
+}
+$('l-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) { $('l-text').value = await f.text(); $('l-say').textContent = seen($('l-text').value); } });
+$('l-text').addEventListener('input', () => { $('l-say').textContent = seen($('l-text').value); });
 const PLAY = () => {};
 let PIC = null, PICURL = '';
 const DO = {
