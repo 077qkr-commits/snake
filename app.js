@@ -56,7 +56,7 @@ const sticker = (rows, pal, w) => {
   return '<svg aria-hidden="true"' + (w ? ' width="' + w + '" height="' + Math.round(w * (H + 3) / (W + 3)) + '"' : '') + ' viewBox="-1 -1 ' + (W + 3) + ' ' + (H + 3) + '" shape-rendering="crispEdges"><g opacity=".2" transform="translate(-.4 -.2)">' + dark + '</g><g transform="translate(-1 -1)">' + under + '</g>' + pix(rows, pal) + '</svg>';
 };
 const stk = (s, h = hue(s)) => ({ ...STK.pal, '#': '#17332b', o: h.col, '*': h.mark, e: h.eye, v: '#e6d3c8' });
-const award = (s, k, w) => sticker(STK.award[k], stk(s), w);
+const award = (s, k, w) => { const d = DRESS.dressed(lookOf(s), k); return sticker(d.rows, { ...STK.pal, ...d.pal, '#': '#17332b' }, w); };
 const me = (s, w) => { const d = suit(s); return sticker(d.rows, { ...d.pal, '#': '#17332b' }, w); };
 const icon = (k, w) => '<svg aria-hidden="true" width="' + w + '" height="' + Math.round(w * 10 / 11) + '" viewBox="0 0 11 10" shape-rendering="crispEdges">' + pix(ART.icon[k], ART.iconPal) + '</svg>';
 const scene = (s) => { const c = ART.scene[s.scene] || ART.scene.tub, d = suit(s), w = s.scene === 'branch' ? 40.6 : c.w, k = Math.min(1, (c.h - 1) / d.H), y = Math.max(0.5, c.y + 15 - d.H * k), x = Math.min(c.x, w - d.W * k - 1); return '<svg aria-hidden="true" viewBox="0 0 ' + w + ' ' + c.h + '" shape-rendering="crispEdges">' + c.d + '<g transform="translate(' + x + ' ' + y + ') scale(' + k + ')">' + pix(d.rows, d.pal) + '</g></svg>'; };
@@ -368,7 +368,7 @@ function report() {
   const now = today().slice(0, 7); S.month = S.month && S.month <= now ? S.month : now; const m = S.month;
   seg($('p2-seg'), 'report'); $('rm-name').textContent = monthName(m); $('rm-next').disabled = m >= now; $('rm-prev').disabled = !logs.some((l) => l.date < m + '-01');
   const ts = snakes.map((s) => tally(s, m)), all = (f) => ts.reduce((n, t) => n + f(t), 0), meals = all((t) => t.meals), live = ts.some((t) => t.ls.length);
-  $('note-box').hidden = $('rep-copy').hidden = !live; if (!live) { if (E) endDeco(); $('rep-deco').hidden = true; put($('deco'), ''); put($('rep'), '<p class="lead">' + (ready ? '이 달은 기록이 없어요.' : '불러오는 중이에요…') + '</p>'); return; }
+  $('note-box').hidden = $('rep-copy').hidden = $('rep-shot').hidden = !live; if (!live) { if (E) endDeco(); $('rep-deco').hidden = true; put($('deco'), ''); put($('rep'), '<p class="lead">' + (ready ? '이 달은 기록이 없어요.' : '불러오는 중이에요…') + '</p>'); return; }
   const d = day(m + '-01'); d.setMonth(d.getMonth() - 1); const pm = ymd(d).slice(0, 7), pre = snakes.reduce((n, s) => n + tally(s, pm).meals, 0), diff = meals - pre;
   const big = [[meals + '번', '냠냠'], [all((t) => Object.values(t.prey).reduce((x, y) => x + y, 0)) + (ts.some((t) => Object.keys(t.prey).some(isEgg)) ? '개' : '마리'), '꿀꺽'], [all((t) => t.shed.length) + '번', '새 옷'], [all((t) => t.no) + '번', '밥투정']];
   const pz = prizes(ts), li = (x) => x ? '<li>' + x + '</li>' : '';
@@ -706,6 +706,7 @@ const BACKUP = {
 };
 $('l-file').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) $('l-text').value = await f.text(); });
 const PLAY = () => {};
+let PIC = null, PICURL = '';
 const DO = {
   go: (b) => go(b.dataset.v), snake: (b) => go('snake', b.dataset.id), undo: () => { const u = undo; $('toast').hidden = true; undo = null; if (u) u(); },
   recfor: (b) => { S.keep = ''; S.also = []; S.who = b.dataset.id; if (S.kind === '핸들링' && isHog(S.who)) S.kind = '먹이'; fresh(); go('record'); },
@@ -713,7 +714,13 @@ const DO = {
   cal: (b) => { if (b.dataset.k === 'report') return go('report'); S.cal = b.dataset.k; store.set('snake-cal', S.cal); go('calendar'); }, deco: () => { E = (deco[S.month]?.items || []).map((q) => ({ ...q })); pick = -1; decorate(); }, undeco: () => { endDeco(); toast('다이어리를 저장했어요'); },
   stick: (b) => { if (E.length >= 60) return toast('한 달에 60개까지 붙일 수 있어요'); const p = $('page').getBoundingClientRect(), y = Math.min(p.height, Math.max(40, innerHeight * 0.36 - p.top)) / p.width; E.push({ k: b.dataset.k, x: 0.3 + Math.random() * 0.4, y, r: Math.round(Math.random() * 24 - 12), s: 1 }); pick = E.length - 1; decorate(); keepE(); },
   tweak: (b) => { const q = E[pick], k = b.dataset.k; if (!q) return; if (k === 'x') { E.splice(pick, 1); pick = -1; } else if (k === 'r') q.r = (q.r + 15) % 360; else q.s = Math.min(2.6, Math.max(0.5, q.s * (k === '+' ? 1.18 : 1 / 1.18))); decorate(); keepE(); },
-  repcopy: () => paper(monthName(S.month) + ' 정리', reportText()), day: (b) => { S.day = b.dataset.d; draw(); $('m-day').scrollIntoView({ block: 'nearest' }); },
+  shot: async (b) => { // the page as one picture, shown first so it can also be saved by a long press
+    if (E) endDeco(); b.textContent = '그리는 중이에요…'; let blob = null; try { blob = await SHOT.take($('page'), 't-month.svg', monthName(S.month) + ' · 뱀 사육 기록장'); } catch { /* told below */ } b.textContent = '이미지로 자랑하기'; if (!blob) return toast('이미지를 만들지 못했어요. 한 번 더 눌러 주세요');
+    PIC = new File([blob], '뱀 ' + monthName(S.month) + ' 정리.png', { type: 'image/png' }); $('pic-img').src = PICURL = (PICURL && URL.revokeObjectURL(PICURL), URL.createObjectURL(blob)); $('pic').showModal(); $('pic-box').scrollTop = 0;
+    $('pic-share').hidden = !(navigator.canShare && navigator.canShare({ files: [PIC] }));
+  },
+  picsave: () => { const x = document.createElement('a'); x.href = PICURL; x.download = PIC.name; x.click(); }, picshare: async () => { try { await navigator.share({ files: [PIC] }); } catch { /* closed without sharing */ } },
+  picshut: () => $('pic').close(), repcopy: () => paper(monthName(S.month) + ' 정리', reportText()), day: (b) => { S.day = b.dataset.d; draw(); $('m-day').scrollIntoView({ block: 'nearest' }); },
   month: (b) => { endDeco(); const [y, m] = S.month.split('-').map(Number), d = new Date(y, m - 1 + +b.dataset.n, 1); S.month = ymd(d).slice(0, 7); S.day = S.month === today().slice(0, 7) ? today() : ymd(d); draw(); },
   recday: () => { S.keep = S.day === today() ? '' : S.day + 'T20:00'; fresh(); S.p = null; go('record'); },
   did: (b) => { const s = sn(b.dataset.id), k = b.dataset.k; if (k === 'feed') return DO.feed(b); if (k === 'weigh') { S.keep = ''; S.also = []; S.who = s.id; S.kind = '무게'; fresh(); return go('record'); } const at = stamp(); return putLog(newId(), { snake: s.id, kind: '청소', at, date: at.slice(0, 10), data: { did: ['물 갈기'] }, memo: '', by: 'me' }, s.name + ' 새 물로 갈아 줬어요'); },

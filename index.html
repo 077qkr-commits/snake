@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>뱀 사육 기록장</title>
 <meta name="description" content="뱀 키우는 사람을 위한 기록장. 냠냠, 새 옷, 몸무게, 손산책을 적고 우리 집 뱀을 도트 그림으로 꾸며요.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com https://gist.githubusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="뱀 사육 기록장"><meta property="og:description" content="냠냠, 새 옷, 몸무게를 적고 우리 집 뱀을 도트 그림으로 꾸며요."><meta property="og:image" content="https://077qkr-commits.github.io/snake/icon-512.png">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="app.webmanifest"><meta name="theme-color" content="#3b2a20">
@@ -31,7 +31,7 @@ h1,h2,h3,p{margin:0;font-weight:400}button,input,select,textarea{font:inherit;co
 <main>
 <p id="net" role="status" hidden></p>
 <style>
-.top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:0 4px 12px}.top img{display:block;max-width:100%;height:auto}.top time{flex:none;font-size:14px;color:var(--dim)}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;min-height:72px;padding:0 4px 8px}.top img{display:block;max-width:100%;height:auto}.top time{flex:none;font-size:14px;color:var(--dim)}
 #net{margin:0 4px 12px;padding:10px 12px;background:#fff4e2;color:#2a1a12;font-size:15px}
 .card{position:relative;overflow:hidden;margin-bottom:9px;color:#2a1a12}.card>svg{width:100%;height:auto}.card h2{font-size:27px;line-height:1.15}
 .hit{position:absolute;inset:0;width:100%;border:0;background:none;padding:0}.who{position:absolute;left:12px;top:9px;pointer-events:none}.who p{font-size:14px}
@@ -53,7 +53,7 @@ dialog{word-break:keep-all;width:min(456px,calc(100vw - 24px));border:0;padding:
 .add{width:100%;height:48px;border:2px dashed #a98d6e;background:none;color:var(--dim)}
 </style>
 <section id="v-home">
-<header class="top"><h1><img src="t-home.svg" alt="우리 집 사육장" width="261" height="50"></h1><time class="today"></time></header>
+<header class="top"><h1><img src="t-home.svg" alt="우리 집 사육장" width="271" height="52" style="margin-bottom:5.4px"></h1><time class="today"></time></header>
 <div id="home"></div>
 <div class="find" id="h-find" hidden><input type="search" id="q-home" placeholder="이름, 종류, 사는 곳으로 찾기" aria-label="뱀 찾기" enterkeyhint="search"><div id="h-only" role="group" aria-label="골라 보기"></div></div>
 <div id="herd"></div>
@@ -81,12 +81,12 @@ dialog{word-break:keep-all;width:min(456px,calc(100vw - 24px));border:0;padding:
 .more-of{display:flex;align-items:center;gap:4px;padding:0 0 6px 74px;font-size:14px}.more-of p{flex:1;line-height:1.35}.more-of button{height:44px;border:0;background:none;padding:0 7px;font-size:15px;text-decoration:underline;text-underline-offset:4px}#m-day .ln{grid-template-columns:22px minmax(0,1fr)}#m-day .ln time{display:none}#m-day .more-of{padding-left:30px}.more{height:44px;border:0;background:none;text-decoration:underline;padding:0}
 </style>
 <section id="v-food" hidden>
-<header class="top"><h1><img src="t-food.svg" alt="냉동 도시락" width="221" height="52"></h1><time class="today"></time></header>
+<header class="top"><h1><img src="t-food.svg" alt="냉동 도시락" width="225" height="53" style="margin-bottom:4.4px"></h1><time class="today"></time></header>
 <div id="food"></div>
 </section>
 
 <section id="v-calendar" hidden>
-<header class="top"><h1><img src="t-cal.svg" alt="먹은 날은 볼록" width="345" height="62"></h1></header>
+<header class="top"><h1><img src="t-cal.svg" alt="먹은 날은 볼록" width="285" height="51" style="margin-bottom:7.9px"></h1></header>
 <div class="seg" id="c-seg" role="group" aria-label="달력 모양"></div>
 <div class="ones" id="filters" role="group" aria-label="누구 기록을 볼까요"></div>
 <p class="lead" id="c-lead"></p>
@@ -116,7 +116,7 @@ input,select,textarea{width:100%;height:46px;border:2px solid #17332b;border-rad
 .save{width:100%;height:54px;border:0;background:var(--ink);color:#fff;font-size:20px;margin-bottom:6px}.ghost{height:44px;border:0;background:none;text-decoration:underline;text-underline-offset:4px;padding:0 4px}
 </style>
 <section id="v-record" hidden>
-<header class="top"><h1><img src="t-rec.svg" alt="오늘 뭐 했어?" width="254" height="52"></h1><time class="today"></time></header>
+<header class="top"><h1><img src="t-rec.svg" alt="오늘 뭐 했어?" width="259" height="53" style="margin-bottom:7.4px"></h1><time class="today"></time></header>
 <div class="pick" id="r-who" role="group" aria-label="누구"></div>
 <div id="r-many"></div>
 <div class="pick" id="r-kind" role="group" aria-label="기록 종류"></div>
@@ -188,6 +188,7 @@ mark{color:inherit;background:linear-gradient(transparent 58%,var(--hi,#ffe07a) 
 .tape{position:absolute;z-index:1;left:36%;top:-11px;width:92px;height:24px;transform:rotate(-3deg);opacity:.88;background:repeating-linear-gradient(115deg,#ff9fb0 0 9px,#ffd3da 9px 16px);clip-path:polygon(0 0,100% 0,97% 25%,100% 50%,97% 75%,100% 100%,0 100%,3% 75%,0 50%,3% 25%)}.m1 .tape{left:-14px;top:-5px;transform:rotate(-34deg);background:repeating-linear-gradient(90deg,#ffd04d 0 8px,#fff0b8 8px 14px)}.m2 .tape{left:auto;right:16%;transform:rotate(5deg);background:radial-gradient(#fff 3px,transparent 3.5px) 0 0/14px 12px,#a9d08a}.m3 .tape{left:8%;transform:rotate(-6deg);background:repeating-linear-gradient(0deg,#7fbfe8 0 5px,#cfe8f7 5px 9px)}
 .mice{display:flex;flex-wrap:wrap;gap:2px 4px;padding:5px 0 3px}.mice span:nth-child(2n){transform:rotate(7deg)}.mice span:nth-child(2n+1){transform:rotate(-6deg)}.mice .off{position:relative}.mice .off::after{content:"";position:absolute;left:0;right:0;top:45%;height:4px;border-radius:2px;background:#d8432f;transform:rotate(-35deg)}
 .roll{margin:0 4px 24px;padding:14px 12px 10px;background:#fff;box-shadow:2px 3px 0 #0002;--hi:#ffc2cd}.roll h2{font-size:25px;line-height:1.2;margin-bottom:4px}.roll div{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center;padding:6px 0;border-top:2px dotted #b9cde0;line-height:1.2}.roll p{font-size:17px}.roll small{display:block;font-family:Gaegu,Jua,sans-serif;font-size:17px;line-height:1.2}
+.flat,.flat *{transform:none!important}#pic h2{outline:0}#pic #pic-box{display:block;max-height:56vh;overflow-y:auto;margin:0;background:#2b5c8f}#pic img{display:block;width:100%;height:auto;-webkit-touch-callout:default}#pic p{font-size:15px;margin-top:8px}#pic>div:last-child{display:flex}#pic>div:last-child button{flex:1}#pic #pic-save,#pic #pic-share{background:#2a1a12;color:#fff}
 .sheet{margin:0 4px 24px;padding:14px 8px 6px;background:#fff;border:3px dashed #b9cde0;border-radius:20px}.sheet h2{font-size:25px;text-align:center;line-height:1.2;margin-bottom:10px}.sheet>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 4px}.sheet article{text-align:center}.sheet .stk{min-height:104px;align-items:flex-end;gap:2px;transform:rotate(-3deg)}.sheet article:nth-child(2n) .stk{transform:rotate(4deg)}.sheet .stk svg{max-width:100%;flex:0 1 auto;height:auto}.sheet article:last-child:nth-child(odd){grid-column:1/-1}
 .sheet b{display:inline-block;font-weight:400;font-size:19px;line-height:1.2;padding:4px 13px 3px;margin:7px 0 2px;background:#ffc2cd;transform:rotate(-2deg);clip-path:polygon(0 0,100% 0,95% 50%,100% 100%,0 100%,5% 50%)}.sheet article:nth-child(4n+2) b{background:#ffe07a;transform:rotate(2deg)}.sheet article:nth-child(4n+3) b{background:#cfe8f7}.sheet article:nth-child(4n) b{background:#d9ebc9;transform:rotate(1.5deg)}.sheet article p{font-size:18px;line-height:1.2}
 #note-box{display:block;margin:0 14px;padding:14px 14px 12px;background:#fff2b0;box-shadow:2px 3px 0 #0002;transform:rotate(-.8deg);font-size:19px}#rep-note{display:block;margin-top:4px;height:104px;border:0;background:repeating-linear-gradient(transparent 0 25px,#e6cf74 25px 26px);font-size:20px;line-height:26px;padding:0;resize:none}
@@ -197,7 +198,7 @@ mark{color:inherit;background:linear-gradient(transparent 58%,var(--hi,#ffe07a) 
 [data-view=report] .save{background:#fff;color:#1d426a;margin-top:9px}[data-view=report] button:disabled{opacity:.35}
 </style>
 <section id="v-report" hidden>
-<header class="top"><h1><img src="t-month.svg" alt="한 달 정리" width="195" height="58"></h1></header>
+<header class="top"><h1><img src="t-month.svg" alt="한 달 정리" width="189" height="56" style="margin-bottom:0.4px"></h1></header>
 <div class="seg" id="p2-seg" role="group" aria-label="달력 모양"></div>
 <div class="pager"><button id="rm-prev" data-act="month" data-n="-1" aria-label="지난달">←</button><span id="rm-name" style="font-size:26px"></span><button id="rm-next" data-act="month" data-n="1" aria-label="다음 달">→</button></div>
 <div id="page">
@@ -205,6 +206,7 @@ mark{color:inherit;background:linear-gradient(transparent 58%,var(--hi,#ffe07a) 
 <label id="note-box" hidden>이달의 한마디<textarea id="rep-note" maxlength="400" placeholder="이번 달 어땠나요?"></textarea></label>
 <div id="deco"></div>
 </div>
+<button class="save" id="rep-shot" data-act="shot" hidden>이미지로 자랑하기</button>
 <div class="acts2"><button class="save" id="rep-deco" data-act="deco" hidden>다이어리 꾸미기</button><button class="save" id="rep-copy" data-act="repcopy" hidden>글로 복사하기</button></div>
 </section>
 </main>
@@ -216,6 +218,10 @@ mark{color:inherit;background:linear-gradient(transparent 58%,var(--hi,#ffe07a) 
 <ol class="steps"><li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=snake-log" target="_blank" rel="noopener noreferrer">열쇠 만들기 페이지 열기</a><br>기한(Expiration)을 고르고 맨 아래 초록색 Generate token을 눌러요. 다른 칸은 건드리지 않아도 돼요.</li><li>ghp_ 로 시작하는 열쇠를 복사해서 여기에 붙여 넣어요.<input id="h-key" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" aria-label="깃허브 열쇠"></li></ol>
 <p class="warn" id="h-say" role="status"></p><div><button data-act="hubgo" id="h-go">연결하기</button><button data-act="hubshut">닫기</button></div>
 <small>열쇠는 이 기기에만 저장되고 깃허브 말고는 어디에도 보내지 않아요. 이 열쇠로는 Gist(메모)만 읽고 쓸 수 있어요. 기록은 비밀 Gist에 담기는데, 그 주소를 아는 사람은 볼 수 있으니 전화번호나 집 주소는 적지 마세요. 여럿이 쓰는 컴퓨터에서는 연결하지 마세요.</small></dialog>
+<dialog id="pic" aria-labelledby="pic-title"><h2 id="pic-title" tabindex="-1" autofocus>한 달 정리 한 장</h2><div id="pic-box"><img id="pic-img" alt="한 달 정리 이미지"></div><p>그림을 길게 눌러 사진에 저장할 수도 있어요.</p>
+<div>
+<button data-act="picshare" id="pic-share" hidden>공유하기</button><button data-act="picsave" id="pic-save">저장하기</button>
+<button data-act="picshut">닫기</button></div></dialog>
 <dialog id="finder" aria-labelledby="p-title"><h2 id="p-title" tabindex="-1" autofocus></h2><input type="search" id="p-q" placeholder="이름, 종류, 사는 곳으로 찾기" aria-label="뱀 찾기"><div id="p-multi"></div><div id="p-list"></div><div id="p-foot"></div></dialog>
 <div id="toast" role="status" hidden><span></span><button data-act="undo">취소</button></div>
 <div id="tray" role="group" aria-label="꾸미기 도구" hidden><div><div class="tools2"><button data-act="tweak" data-k="-">작게</button><button data-act="tweak" data-k="+">크게</button><button data-act="tweak" data-k="r">돌리기</button><button data-act="tweak" data-k="x">떼기</button><button data-act="undeco">다 했어요</button></div><div id="tray-list"></div></div></div>
@@ -226,6 +232,7 @@ mark{color:inherit;background:linear-gradient(transparent 58%,var(--hi,#ffe07a) 
 <script src="dress.js"></script>
 <script src="store.js"></script>
 <script src="stk.js"></script>
+<script src="shot.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
