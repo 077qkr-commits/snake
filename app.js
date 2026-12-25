@@ -259,6 +259,51 @@ function finder() {
   put($('p-foot'), F.multi ? '<button id="p-ok" data-act="fdone"' + (F.set.length ? '' : ' disabled') + '>' + (F.set.length ? F.set.length + '마리 골랐어요' : '골라 주세요') + '</button><button id="p-all" data-act="fall">' + (rest ? '모두 고르기' : '모두 빼기') + '</button>' : (F.k === 'one' ? '<button id="p-ok" data-act="pick" data-id="">전체 보기</button>' : '<span></span>') + '<button id="p-no" data-act="fshut">닫기</button>');
 }
 
+/* ---------- the clay snake of the calendar ---------- */
+// Every pattern is drawn as an outline in (along, across) of the body, so it bends with the snake and swells where it has eaten.
+function coat(look, G) {
+  const m = DRESS.map(look.body, look.build), { T, hl, half } = m, day2 = (u) => u < hl ? -1.8 * (1 - u / hl) : (u - hl) / (T - hl) * G.len;
+  const shape = (pts, from, c, more = '') => '<path d="' + pts.map((p) => 'M' + p.map(([u, q]) => { const t = day2(Math.max(from, Math.min(T, u))); return (G.cx(t) + q * G.wd(t)).toFixed(1) + ' ' + (G.top + t * G.step).toFixed(1); }).join('L') + 'Z').join('') + '" fill="' + c + '" stroke="' + c + '" stroke-width="2" stroke-linejoin="round"' + more + '/>';
+  const turn = (f, n = 18) => Array.from({ length: n }, (_, i) => f(Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)));
+  const strip = (u0, u1, mid, w, n = 36) => { const L = [], R = []; for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; L.push([u, mid(u) - w]); R.unshift([u, mid(u) + w]); } return L.concat(R); };
+  return look.layers.map((q) => {
+    if (q.off) return '';
+    if (q.p === 'pen') { const on = new Set(q.px); return m.cells.filter((c) => on.has(c.x + ',' + c.y)).map((c) => shape([turn((x, y) => [c.u + x * 0.62, c.v / half + y * 0.3], 12)], 0, q.c)).join(''); }
+    const from = q.head || q.p === 'cap' ? 0 : hl, sp = T - from, g = sp / q.n, len = Math.max(0.4, g * q.len / 200), b = Math.max(0.12, q.wide / 100), c0 = q.side / 100, out = [];
+    const mids = q.n > 1 ? Array.from({ length: q.n + 2 }, (_, k) => from + g * (k - 0.5 + (q.at - 50) / 100)) : [from + len + (sp - 2 * len) * q.at / 100];
+    mids.forEach((u) => {
+      if (u + len < from || u - len > T) return;
+      const box = (k) => { const e = [-1, -0.5, 0, 0.5, 1]; return [...e.map((y) => [u - len * k(y), c0 + y * b]), ...e.reverse().map((y) => [u + len * k(y), c0 + y * b])]; };
+      if (q.p === 'dot') out.push([turn((x, y) => [u + x * len, c0 + y * b])]);
+      else if (q.p === 'ring') out.push([turn((x, y) => [u + x * len, c0 + y * b]), turn((x, y) => [u + x * len * 0.5, c0 - y * b * 0.5])]);
+      else if (q.p === 'diamond') out.push([[[u - len, c0], [u, c0 - b], [u + len, c0], [u, c0 + b]]]);
+      else if (q.p === 'saddle') out.push([box((y) => 0.62 + 0.38 * Math.abs(y))]);
+      else if (q.p === 'line' || q.p === 'belly') out.push([strip(u - len, u + len, () => c0, b)]);
+      else if (q.p === 'wave') out.push([strip(u - len, u + len, (z) => c0 + Math.sin(z * 1.1) * b * 0.6, b * 0.36, 60)]);
+      else if (q.p === 'grain') { let z = 7; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, n = Math.round(90 * len / T); for (let i = 0; i < n; i++) { const x = u - len + rnd() * 2 * len, y = c0 + (rnd() * 2 - 1) * b; out.push([turn((p, w) => [x + p * 0.32, y + w * 0.17], 8)]); } }
+      else out.push([box(() => 1)]);
+    });
+    return out.map((p) => shape(p, from, q.c, ' fill-rule="evenodd"')).join('');
+  }).join('');
+}
+function clay(look, id, G) { // G {x, top, step, len, w, ate:[days]} -> the drawing, and where its body runs
+  const { x, top, step, len, w: w0 } = G, cx = (t) => x + (t < 0 ? 0 : Math.sin(t * 0.75) * 9 * (G.sway ?? 1));
+  const wd = (t) => { if (t < 0) return w0 + 3; let w = w0 * Math.min(1, 0.72 + t * 0.12) * Math.min(1, (len - t) / 5); G.ate.forEach((a) => { w += 10 * Math.exp(-(((t - a - 0.5) / 0.55) ** 2)); }); return Math.max(w, 0.6); };
+  const L = [], R = []; for (let i = 0; i <= len * 5; i++) { const t = i / 5, y = top + t * step; L.push([cx(t) - wd(t), y]); R.unshift([cx(t) + wd(t), y]); }
+  const mk = (o) => 'M' + L.concat(R).map((p) => (p[0] + o).toFixed(1) + ' ' + (p[1] + o).toFixed(1)).join('L') + 'Z';
+  const hw = w0 + 3, dy = top + 4, e = w0 * 0.55, head = 'M' + (x - w0 * 0.75) + ' ' + dy + 'C' + (x - hw - 3) + ' ' + (dy - 16) + ' ' + (x - hw * 0.8) + ' ' + (dy - 40) + ' ' + x + ' ' + (dy - 42) + 'C' + (x + hw * 0.8) + ' ' + (dy - 40) + ' ' + (x + hw + 3) + ' ' + (dy - 16) + ' ' + (x + w0 * 0.75) + ' ' + dy + 'Z', both2 = (more) => '<path d="' + mk(0) + '"' + more + '/><path d="' + head + '"' + more + '/>';
+  const eye = (o) => '<circle cx="' + (x + o) + '" cy="' + (top - 18) + '" r="3" fill="' + look.eye + '"/>';
+  return { cx, wd, art: '<path d="' + mk(5) + '" fill="' + (G.shade || '#0e4337') + '"/><clipPath id="' + id + '">' + both2('') + '</clipPath>' + both2(' fill="' + look.base + '"') + '<g clip-path="url(#' + id + ')">' + coat(look, { len, cx, wd, top, step }) + '</g>' + eye(-e) + eye(e) };
+}
+// Lengths: once two snakes have been measured, the longest sets the scale and the others follow in proportion.
+const cmOf = (s) => of(s.id, '무게').find((l) => l.data.cm > 0)?.data.cm || 0, FULL = 26, LEAST = 7;
+const longest = () => { const c = snakes.map(cmOf).filter(Boolean); return c.length > 1 ? Math.max(...c) : 0; };
+const lenOf = (s, top) => { const c = cmOf(s); return top && c ? Math.max(LEAST, Math.round(FULL * c / top)) : s.len || 14; };
+function measure(s, x, say) { // weight and length typed outside the record page share the day's one record
+  const at = stamp(), id = 'w-' + s.id + '-' + today(), old = logs.find((l) => l.id === id);
+  return putLog(id, { snake: s.id, kind: '무게', at, date: today(), data: { ...(old?.data || {}), ...x }, memo: old?.memo || '', by: 'me' }, say);
+}
+
 /* ---------- 달력 ---------- */
 const nick = (s) => s.name;
 function month() {
@@ -369,6 +414,13 @@ $('rep-note').addEventListener('change', (e) => saveDeco(S.month, { note: e.targ
 
 const reportText = () => { const m = S.month, ts = snakes.map((s) => tally(s, m)), pz = prizes(ts); return monthName(m) + ' 뱀 정리\n\n' + ts.map((t) => ['■ ' + t.s.name, '· 냠냠: ' + (t.food.length ? t.meals + '번 냠냠' + (t.no ? ', 밥투정 ' + t.no + '번' : '') + (t.meals ? ' (' + eaten(t) + ')' : '') : '기록 없음'), t.g && '· 몸무게: ' + heft(t), others(t) && '· ' + others(t)].filter(Boolean).join('\n')).join('\n\n') + (pz.length ? '\n\n■ 이달의 상\n' + pz.map(([n, w, why]) => '· ' + n + ': ' + both(w) + ' (' + why + ')').join('\n') : '') + (deco[m]?.note ? '\n\n■ 이달의 한마디\n' + deco[m].note : ''); };
 
+function sizer(s) {
+  const top = longest(), cm = cmOf(s), auto = top && cm, big = auto && snakes.find((x) => cmOf(x) === top), short = auto && FULL * cm / top < LEAST;
+  const bar = (k, n, v, lo, hi, st) => '<label class="sl"><span>' + n + '</span><input type="range" id="sz-' + k + '" data-z="' + k + '" min="' + lo + '" max="' + hi + '" step="' + st + '" value="' + v + '"></label>';
+  return '<div class="two2"><button class="fil" id="sz-go" data-act="size" aria-expanded="' + S.size + '">몸 크기</button><button class="fil" id="sz-dress" data-act="dress" data-id="' + s.id + '">꾸미기</button></div>' + (!S.size ? '' : '<div class="szs"><label class="sl"><span>길이</span><span class="unit"><input id="sz-cm" type="number" inputmode="decimal" min="0" step="any" value="' + (cm || '') + '" placeholder="예: 90" aria-label="' + esc(s.name) + ' 길이, 센티미터"><span>cm</span></span></label>'
+    + (auto ? '' : bar('len', '그림 길이', s.len || 14, 8, 30, 1)) + bar('w', '굵기', s.w || 11, 5, 18, 0.5)
+    + '<p>' + (auto ? (big.id === s.id ? '제일 길어서 이 아이가 기준이에요.' : '제일 긴 ' + esc(big.name) + ' (' + top + 'cm)에 맞춘 길이예요.') + (short ? ' 너무 짧아지면 안 보여서 조금 길게 그렸어요.' : '') : '두 마리 넘게 센티를 넣으면 서로 비율에 맞춰 그려져요.') + '</p></div>');
+}
 function calendar() {
   seg($('c-seg'), S.cal);
   $('c-body').hidden = S.cal !== 'body'; $('c-month').hidden = S.cal !== 'month';
@@ -381,27 +433,18 @@ function calendar() {
   $('filters').style.gridTemplateColumns = many() ? '1fr 2fr' : 'repeat(' + Math.min(5, snakes.length + 1) + ',minmax(0,1fr))';
   S.pk = Math.min(Math.max(0, S.pk), Math.max(0, Math.ceil(snakes.length / 5) - 1)); const pack = snakes.slice(S.pk * 5, S.pk * 5 + 5); // five bodies fit side by side
   put($('packs'), snakes.length > 5 ? '<button id="pk-a" data-act="pack" data-n="-1"' + (S.pk ? '' : ' disabled') + '>← 앞 다섯</button><span>' + (S.pk * 5 + 1) + '~' + Math.min(snakes.length, S.pk * 5 + 5) + '번째 / ' + snakes.length + '마리</span><button id="pk-b" data-act="pack" data-n="1"' + (S.pk * 5 + 5 < snakes.length ? '' : ' disabled') + '>뒤 다섯 →</button>' : '');
-  if (!S.hold) put($('sizer'), one && S.cal === 'body' ? '<button class="fil" id="sz-go" data-act="size" aria-expanded="' + S.size + '">' + esc(one.name) + ' 몸 크기 바꾸기</button>' + (S.size ? '<div class="szs">' + [['len', '길이', one.len || 14, 8, 30], ['w', '굵기', one.w || 11, 5, 18]].map(([k, n, v, lo, hi]) => '<label class="sl"><span>' + n + '</span><input type="range" id="sz-' + k + '" data-z="' + k + '" min="' + lo + '" max="' + hi + '" step="' + (k === 'w' ? 0.5 : 1) + '" value="' + v + '"></label>').join('') + '<p>길이를 늘리면 더 오래전 날까지 몸에 그려져요.</p></div>' : '') : '');
+  if (!S.hold && !(typing($('sizer')) && document.activeElement.type !== 'range')) put($('sizer'), one && S.cal === 'body' ? sizer(one) : '');
   const n = pack.length || 1, X0 = 44, W = 336 / n, top = 62, step = 21.5, t0 = plus(today(), -S.off);
   $('names').style.gridTemplateColumns = 'repeat(' + n + ',minmax(0,1fr))';
   put($('names'), pack.map((s) => { const o = status(s); return '<button data-act="snake" data-id="' + s.id + '">' + esc(s.name) + '<small>' + (o.next ? (o.dd <= 0 ? '꼬르륵!' : '냠냠 D-' + o.dd) : '&nbsp;') + '</small></button>'; }).join(''));
-  const maxLen = Math.max(14, ...pack.map((s) => s.len || 14));
+  const ruler = longest(), maxLen = Math.max(14, ...pack.map((s) => lenOf(s, ruler)));
   let out = '';
   for (let i = 0; i < maxLen; i += 4) { const y = top + (i + 0.5) * step; out += '<path d="M44 ' + y + 'H390" stroke="#3b7a6a"/><text x="4" y="' + (y + 5) + '" fill="#cfe9e0" font-size="14">' + (i === 0 && !S.off ? '오늘' : sl(plus(t0, -i))) + '</text>'; }
   let icons = '';
   pack.forEach((s, c) => {
-    const H = hue(s), len = s.len || 14, w0 = (s.w || 11) * Math.min(1, W * 0.24 / 18), x = X0 + W * (c + 0.5) - 6, mine = of(s.id).map((l) => ({ l, t: gap(l.date, t0) })).filter((q) => q.t >= 0 && q.t < len);
-    const ate = [...new Set(mine.filter((q) => q.l.kind === '먹이' && q.l.data.result === 'ate').map((q) => q.t))];
-    const cx = (t) => x + Math.sin(t * 0.75) * 9;
-    const wd = (t) => { let w = w0 * Math.min(1, 0.72 + t * 0.12) * Math.min(1, (len - t) / 5); ate.forEach((a) => { w += 10 * Math.exp(-(((t - a - 0.5) / 0.55) ** 2)); }); return Math.max(w, 0.6); };
-    const L = [], R = [];
-    for (let i = 0; i <= len * 5; i++) { const t = i / 5, y = top + t * step; L.push([cx(t) - wd(t), y]); R.unshift([cx(t) + wd(t), y]); }
-    const mk = (o) => 'M' + L.concat(R).map((p) => (p[0] + o).toFixed(1) + ' ' + (p[1] + o).toFixed(1)).join('L') + 'Z';
-    out += '<path d="' + mk(5) + '" fill="#0e4337"/><path d="' + mk(0) + '" fill="' + esc(H.col) + '"/>';
-    const every = s.art === 'few' ? 2 : s.art === 'slim' ? 0.62 : 1;
-    for (let t = 0.5; t < len - 1.6; t += every) out += '<ellipse cx="' + cx(t).toFixed(1) + '" cy="' + (top + t * step).toFixed(1) + '" rx="' + (wd(t) * 0.42).toFixed(1) + '" ry="' + (every < 1 ? 3.6 : 5) + '" fill="' + esc(H.mark) + '"/>';
-    const hw = w0 + 3, dy = top + 4, e = w0 * 0.55;
-    out += '<path fill="' + esc(H.col) + '" d="M' + (x - w0 * 0.75) + ' ' + dy + 'C' + (x - hw - 3) + ' ' + (dy - 16) + ' ' + (x - hw * 0.8) + ' ' + (dy - 40) + ' ' + x + ' ' + (dy - 42) + 'C' + (x + hw * 0.8) + ' ' + (dy - 40) + ' ' + (x + hw + 3) + ' ' + (dy - 16) + ' ' + (x + w0 * 0.75) + ' ' + dy + 'Z"/><circle cx="' + (x - e) + '" cy="' + (top - 18) + '" r="3" fill="' + esc(H.eye) + '"/><circle cx="' + (x + e) + '" cy="' + (top - 18) + '" r="3" fill="' + esc(H.eye) + '"/>';
+    const len = lenOf(s, ruler), mine = of(s.id).map((l) => ({ l, t: gap(l.date, t0) })).filter((q) => q.t >= 0 && q.t < len);
+    const { cx, wd, art } = clay(lookOf(s), 'ck-' + s.id, { x: X0 + W * (c + 0.5) - 6, top, step, len, w: (s.w || 11) * Math.min(1, W * 0.24 / 18), ate: [...new Set(mine.filter((q) => q.l.kind === '먹이' && q.l.data.result === 'ate').map((q) => q.t))] });
+    out += art;
     const slot = {};
     const spot = (t) => { const k = (slot[t] = (slot[t] || 0) + 1) - 1; return k > 1 ? null : [cx(t + 0.5) + wd(t + 0.5) + 4 + k * 19, top + (t + 0.5) * step]; };
     mine.filter((q) => q.l.kind === '먹이' && q.l.data.result !== 'ate').forEach((q) => { const p = spot(q.t); if (p) icons += '<path d="M' + (p[0] + 2) + ' ' + (p[1] - 6) + 'l12 12m0 -12l-12 12" stroke="' + (q.l.data.result === 'regurg' ? '#ffd34d' : '#ff7a4d') + '" stroke-width="4" stroke-linecap="round"/>'; });
@@ -532,7 +575,7 @@ function form(s) {
   fill($('s-form'), '<h2>자기소개</h2><p>' + TIP.form + '</p>'
     + '<label>종류' + sel('f-species', s.species, Object.entries(NAMES)) + '</label>' + (s.species === 'etc' ? '<label>종류 이름' + inp('f-kindName', s.kindName, 'text', 'maxlength="20"') + '</label>' : '')
     + '<label>나이<span class="two">' + inp('f-age', m ? (u === '살' ? Math.floor(m / 12 * 10) / 10 : Math.round(m)) : '', 'number', n + ' placeholder="모르면 비워 두기"') + '<select id="f-unit" aria-label="나이 단위"><option' + (u === '개월' ? ' selected' : '') + '>개월</option><option' + (u === '살' ? ' selected' : '') + '>살</option></select></span></label>'
-    + '<label>몸무게 (g)' + inp('f-weight', w ? w.data.g : '', 'number', n) + '</label>'
+    + '<label>몸무게 (g)' + inp('f-weight', w ? w.data.g : '', 'number', n) + '</label><label>길이 (cm)' + inp('f-cm', cmOf(s) || '', 'number', n) + '</label>'
     + '<label>밥때 정하기<span class="unit">' + inp('f-feedDays', s.feedDays || '', 'number', n + ' placeholder="' + TIP.ph + '"') + '<span>일마다</span></span></label>'
     + '<label>이름' + inp('f-name', s.name, 'text', 'maxlength="10"') + '</label><label>성별' + sel('f-sex', s.sex, [['', '모름'], ['수컷', '수컷'], ['암컷', '암컷']]) + '</label><label>모프' + inp('f-morph', s.morph) + '</label><label>사는 곳' + inp('f-home', s.home) + '</label><label>집에 온 날' + inp('f-arrived', s.arrived, 'date', 'max="' + today() + '"') + '</label>'
     + '<button class="ghost" id="f-del" data-act="delsnake" style="margin-top:12px">이 뱀 지우기</button>');
@@ -541,7 +584,8 @@ const readForm = () => { const u = $('f-unit').value, a = num($('f-age').value);
 async function commit(id) {
   await new Promise((ok) => setTimeout(ok, 0)); // let focus reach the next field, so the redraw leaves it alone
   const s = sn(S.id); if (!s) return; const v = $(id).value.trim(), k = id.slice(2); let done;
-  if (id === 'f-weight') { const g = num(v), w = weigh(s); if (!g || w && w.data.g === g) { live = {}; recs(s); return; } const at = stamp(), lid = 'w-' + s.id + '-' + today(); done = await putLog(lid, { snake: s.id, kind: '무게', at, date: today(), data: { g }, memo: '', by: 'me' }, s.name + ' 몸무게를 기록했어요'); }
+  if (id === 'f-weight') { const g = num(v), w = weigh(s); if (!g || w && w.data.g === g) { live = {}; recs(s); return; } done = await measure(s, { g }, s.name + ' 몸무게를 기록했어요'); }
+  else if (id === 'f-cm') { const cm = num(v); if (!cm || cm === cmOf(s)) return; done = await measure(s, { cm }, s.name + ' 길이를 기록했어요'); }
   else {
     let x;
     if (id === 'f-age' || id === 'f-unit') { const a = num($('f-age').value), u = $('f-unit').value; x = { ageM: a ? a * (u === '살' ? 12 : 1) : 0, ageOn: today(), ageUnit: u }; }
@@ -576,6 +620,7 @@ function mirror() {
   let grid = ''; if (pen) d.rows.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.' && c !== '#') grid += 'M' + x + ' ' + y + 'h1v1h-1z'; }));
   $('w-view').style.background = W.bg; $('w-view').classList.toggle('grab', !!layerAt());
   put($('w-view'), '<svg role="img" aria-label="입혀 보는 중인 모습" viewBox="0 0 ' + BOX.join(' ') + '"><g transform="translate(' + ox + ' ' + oy + ')"><g shape-rendering="crispEdges">' + pix(d.rows, d.pal) + '</g>' + (grid ? '<path d="' + grid + '" fill="none" stroke="#0006" stroke-width=".06"/>' : '') + '</g></svg>');
+  const s = sn(W.id), len = 9; put($('w-clay'), '<svg role="img" aria-label="달력에서 보이는 모습" viewBox="0 0 74 252">' + clay(W.look, 'ck-w', { x: 35, top: 52, step: 21.5, len, w: Math.max(9, (s && lookOf(s).build === W.look.build && s.w || THICK[W.look.build]) * 0.95), ate: [3], shade: '#0e4337', sway: 0.7 }).art + '</svg>');
   $('w-undo').disabled = !W.hist.length;
 }
 const slide = (k, name, v, lo, hi) => '<label class="sl"><span>' + name + '</span><input type="range" id="wr-' + k + '" data-w="' + k + '" min="' + lo + '" max="' + hi + '" value="' + v + '"></label>';
@@ -591,7 +636,7 @@ function tuner() { // what opens under the chosen row
 function dress() {
   const s = sn(S.id); if (!s) { put($('w-list'), '<p class="lead">' + (ready ? '이 뱀을 찾지 못했어요.' : '불러오는 중이에요…') + '</p>'); $('w-save').disabled = true; return; }
   if (!W || W.id !== s.id) wear(s);
-  $('w-name').textContent = s.name + ' 꾸미기'; $('w-save').disabled = false; mirror();
+  $('w-name').textContent = s.name; $('w-save').disabled = false; mirror();
   const row = (id, name, c, off, btn = '') => '<div class="lay' + (W.sel === id ? ' on' : '') + (off ? ' off' : '') + '"><button class="nm" id="wl-' + id + '" data-act="wsel" data-id="' + id + '" aria-expanded="' + (W.sel === id) + '"><i style="background:' + c + '"></i>' + name + '</button>' + btn + '</div>' + (W.sel === id ? tuner() : ''), L = W.look.layers;
   const html = '<section class="ward"><h2>겹쳐 입기</h2><p>위에 있는 옷이 아래 옷을 덮어요. 누르면 색과 크기를 바꿀 수 있어요.</p><button class="plus" id="w-plus" data-act="wadd" aria-expanded="' + W.add + '">무늬 더하기</button>'
     + (W.add ? '<div class="pats">' + Object.entries(DRESS.PAT).map(([k, p]) => '<button class="tile" id="wp-' + k + '" data-act="wpat" data-k="' + k + '">' + draws(DRESS.dressed({ body: 'ball', build: 2, base: '#fffdf3', eye: '#2a1a12', layers: [DRESS.layer(k, '#c8553d', k === 'pen' ? { px: ['7,10', '8,10', '6,11', '9,11', '7,12', '8,12', '14,6', '15,7'] } : {})] }), 58) + p[0] + '</button>').join('') + '</div>' : '')
@@ -699,7 +744,7 @@ const DO = {
 let busy = false;
 document.addEventListener('click', async (e) => { const b = e.target.closest('[data-act]'); const f = b && DO[b.dataset.act]; if (!f) return; if (b.dataset.act === 'go' || b.dataset.act === 'snake' || b.dataset.act === 'cal') return f(b); if (busy) return; busy = true; try { await f(b); } finally { busy = false; } });
 document.addEventListener('input', (e) => { const t = e.target; if (t.dataset.w) return tune(t); if (t.id === 'q-home') { S.q = t.value; return herd(); } if (t.id === 'p-q') return finder(); if (t.dataset.z) { const s = sn(S.one); if (!s) return; if (!S.hold) S.hold = { len: s.len, w: s.w }; s[t.dataset.z] = +t.value; return calendar(); } if (t.id === 'n-name') { N.name = t.value; return; } if (t.dataset.k && t.dataset.k !== 'preysel') S.d[t.dataset.k] = t.value; else if (/^f-(age|unit|weight|species|animal|feedDays)$/.test(t.id)) { readForm(); recs(sn(S.id)); } });
-document.addEventListener('change', (e) => { const t = e.target; if (t.dataset.z) { const s = sn(S.one), was = S.hold, x = { [t.dataset.z]: +t.value }; S.hold = null; if (!s) return; const back = { [t.dataset.z]: was?.[t.dataset.z] ?? (t.dataset.z === 'w' ? 11 : 14) }; write(() => db.doc('snakes/' + s.id).update(x), s.name + ' 몸 크기를 바꿨어요', () => write(() => db.doc('snakes/' + s.id).update(back), '되돌렸어요')); return; } if (t.dataset.w) { W.hold = ''; return dress(); } if (t.dataset.k === 'preysel') { S.d.other = t.value === '__'; S.d.prey = t.value === '__' ? '' : t.value; box(); } else if (t.id === 'ice-n') iceSet(S.ice, parseInt(t.value, 10) || 0, true); else if (t.id.startsWith('f-')) commit(t.id); });
+document.addEventListener('change', (e) => { const t = e.target; if (t.id === 'sz-cm') { const s = sn(S.one), cm = num(t.value); if (s && cm && cm !== cmOf(s)) setTimeout(() => measure(s, { cm }, s.name + ' 길이 ' + cm + 'cm로 적었어요'), 0); return; } if (t.dataset.z) { const s = sn(S.one), was = S.hold, x = { [t.dataset.z]: +t.value }; S.hold = null; if (!s) return; const back = { [t.dataset.z]: was?.[t.dataset.z] ?? (t.dataset.z === 'w' ? 11 : 14) }; write(() => db.doc('snakes/' + s.id).update(x), s.name + ' 몸 크기를 바꿨어요', () => write(() => db.doc('snakes/' + s.id).update(back), '되돌렸어요')); return; } if (t.dataset.w) { W.hold = ''; return dress(); } if (t.dataset.k === 'preysel') { S.d.other = t.value === '__'; S.d.prey = t.value === '__' ? '' : t.value; box(); } else if (t.id === 'ice-n') iceSet(S.ice, parseInt(t.value, 10) || 0, true); else if (t.id.startsWith('f-')) commit(t.id); });
 addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (document.hidden) Object.keys(iceWait).forEach(iceSave); else draw(true); });
 
