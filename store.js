@@ -39,7 +39,12 @@ const LOCAL = (() => {
   let hub = read(HUB), timer = 0, going = null, again = false;
   L.hub = { state: hub ? 'idle' : 'off', get login() { return hub?.login || ''; }, get last() { return hub?.last || 0; } };
   const say = (s) => { L.hub.state = s; L.onhub?.(); };
-  const keepHub = () => { try { hub ? localStorage.setItem(HUB, JSON.stringify(hub)) : localStorage.removeItem(HUB); } catch { /* kept for this visit only */ } };
+  /* The connection is kept in two places. Only "연결 끊기" ends it: that leaves the word null behind, so a missing entry
+     (storage full, cleared by another page of this address) is known to be an accident and is put right from the second copy. */
+  const vault = (mode, f) => new Promise((res) => { try { const q = indexedDB.open('snake-hub', 1); q.onupgradeneeded = () => q.result.createObjectStore('k'); q.onerror = q.onblocked = () => res(null); q.onsuccess = () => { try { const t = q.result.transaction('k', mode), x = f(t.objectStore('k')); t.oncomplete = () => { q.result.close(); res(x?.result ?? null); }; t.onerror = t.onabort = () => { q.result.close(); res(null); }; } catch { res(null); } }; } catch { res(null); } });
+  const keepHub = () => { try { localStorage.setItem(HUB, JSON.stringify(hub)); } catch { /* the second copy still holds it */ } const h = hub && { ...hub }; return vault('readwrite', (k) => { h ? k.put(h, 'hub') : k.delete('hub'); }); };
+  const lost = () => { try { return localStorage.getItem(HUB) === null; } catch { return true; } };
+  const found = (h) => { if (hub || !h || typeof h.token !== 'string' || !lost()) return; hub = h; keepHub(); say('idle'); L.hub.sync(); };
   async function api(path, opt = {}, token = hub?.token) {
     const r = await fetch(API + path, { ...opt, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
     if (!r.ok) { const e = new Error('github ' + r.status); e.status = r.status; throw e; } return r;
@@ -67,9 +72,9 @@ const LOCAL = (() => {
   const first = read(KEY); if (first) { const x = L.check(first); if (x) { docs = x.docs; at = x.at; } }
   try { localStorage.setItem('snake-try', '1'); localStorage.removeItem('snake-try'); } catch { L.ok = false; }
   try { navigator.storage?.persist?.(); } catch { /* not offered */ }
-  addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { const x = L.check(JSON.parse(e.newValue)); if (x) { docs = x.docs; at = x.at; fire(); } } if (e.key === HUB) { hub = read(HUB); say(hub ? 'idle' : 'off'); } });
+  addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { const x = L.check(JSON.parse(e.newValue)); if (x) { docs = x.docs; at = x.at; fire(); } } if (e.key === HUB) { if (e.newValue === null) { if (hub) keepHub(); return; } hub = read(HUB); say(hub ? 'idle' : 'off'); } if (e.key === null && hub) { save(); keepHub(); } });
   addEventListener('online', () => L.hub.sync());
   document.addEventListener('visibilitychange', () => { if (!document.hidden || timer) L.hub.sync(); });
-  if (hub) setTimeout(L.hub.sync, 300);
+  if (hub) { setTimeout(L.hub.sync, 300); keepHub(); } else if (lost()) vault('readonly', (k) => k.get('hub')).then(found);
   return L;
 })();

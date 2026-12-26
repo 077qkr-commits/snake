@@ -61,10 +61,10 @@ const DRESS = (() => {
         const on = new Set(q.px); home.cells.filter((c) => on.has(c.x + ',' + c.y)).forEach((c) => { const u = c.u < home.hl ? c.u / home.hl * m.hl : m.hl + (c.u - home.hl) / (home.T - home.hl) * (m.T - m.hl), v = c.v / home.half * m.half; let b = null; m.cells.forEach((z) => { const e = (z.u - u) ** 2 + (z.v - v) ** 2; if (!b || e < b.e) b = { e, z }; }); if (b && b.e < 4) g[b.z.y][b.z.x] = ch; }); return;
       }
       if (q.p === 'pen') { q.px.forEach((k) => { const [x, y] = k.split(',').map(Number); if (g[y]?.[x] && g[y][x] !== '.' && g[y][x] !== '#' && g[y][x] !== 'e') g[y][x] = ch; }); return; }
-      const f = PAT[q.p][1], from = q.head || q.p === 'cap' ? 0 : m.hl, span = m.T - from, gap2 = span / q.n, a = Math.max(0.5, gap2 * q.len / 200), b = Math.max(0.5, m.half * q.wide / 100), c0 = q.side / 100 * m.half;
+      const f = PAT[q.p][1], nth = q.p === 'grain' ? l.layers.slice(0, i).filter((z) => z.p === 'grain').length / 3 : 0, from = q.head || q.p === 'cap' ? 0 : m.hl, span = m.T - from, gap2 = span / q.n, a = Math.max(0.5, gap2 * q.len / 200), b = Math.max(0.5, m.half * q.wide / 100), c0 = q.side / 100 * m.half;
       m.cells.forEach((c) => { if (c.u < from) return; const w = c.u - from; let d;
         if (q.n > 1) { d = (w - gap2 * (0.5 + (q.at - 50) / 100)) % gap2; if (d < -gap2 / 2) d += gap2; if (d > gap2 / 2) d -= gap2; } else d = w - (a + (span - 2 * a) * q.at / 100);
-        const e = c.v - c0; if (Math.abs(d) <= a && Math.abs(e) <= b && f(d / a, e / b, c.r, c.u)) g[c.y][c.x] = ch; }); });
+        const e = c.v - c0; if (Math.abs(d) <= a && Math.abs(e) <= b && f(d / a, e / b, (c.r + nth) % 1, c.u)) g[c.y][c.x] = ch; }); });
     if (m.dead) { const b = l.layers.find((q) => q.p === 'belly' && !q.off); pal.v = b ? b.c : '#e6d3c8'; m.cells.forEach((c) => { if (Math.abs(c.v) < m.half * 0.62 || c.u < m.hl) g[c.y][c.x] = 'v'; }); } // belly up
     const out = { rows: g.map((r) => r.join('')), pal, W: m.W, H: m.H }; if (cache.size > 300) cache.clear(); cache.set(key, out); return out;
   }

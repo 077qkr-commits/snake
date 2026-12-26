@@ -190,7 +190,7 @@ const settled = () => { const s = LOCAL.hub.state; if (s !== 'busy' || !hubAs) h
 const hubBad = () => { const s = settled(); return s === 'key' || s === 'odd' || ((s === 'away' || s === 'busyhub') && LOCAL.hub.last > 0 && Date.now() - LOCAL.hub.last > 864e5); };
 const tools = () => {
   const H = LOCAL.hub, t = store.get('snake-backup'), on = H.state !== 'off', d = new Date(H.last), st = settled(), bad = on && hubBad(), open = !on || bad || aboutOpen;
-  return '<div class="tools"><button data-act="care" id="t-care">돌봄 쪽지</button><button data-act="dump" id="t-dump">기록 전체 복사</button><button data-act="add" id="add2">새 식구</button></div><section class="about' + (open ? '' : ' shut') + '">' + (on && !bad ? '<button data-act="hubfold" id="h-fold" aria-expanded="' + open + '">내 기록 지키기<i aria-hidden="true">' + (open ? '접기' : '펼치기') + '</i></button>' : '<h2>내 기록 지키기</h2>')
+  return '<div class="tools"><button data-act="care" id="t-care">돌봄 쪽지</button><button data-act="dump" id="t-dump">기록 전체 복사</button><button data-act="add" id="add2">새 식구</button></div><section class="about' + (open ? '' : ' shut') + '">' + (on && !bad ? '<button data-act="hubfold" id="h-fold" aria-expanded="' + open + '"><span>내 기록 지키기' + (open ? '' : ' <small>깃허브 연결됨</small>') + '</span><i aria-hidden="true">' + (open ? '접기' : '펼치기') + '</i></button>' : '<h2>내 기록 지키기</h2>')
     + (!open ? '' : on ? '<p>깃허브 <b>' + esc(H.login) + '</b>에 저절로 저장돼요. ' + (st === 'idle' && H.last ? '마지막 저장은 ' + (ymd(d) === today() ? '오늘' : md(ymd(d))) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '이에요.' : HUBSAY[st]) + '</p><div>' + (st === 'key' ? '<button data-act="hub" id="h-re" class="main">다시 연결하기</button>' : '<button data-act="hubnow" id="h-now">지금 저장하기</button>') + '<button data-act="hubout" id="h-out">연결 끊기</button></div><p>백업 파일이 있으면 불러올 수 있어요.</p><div><button data-act="backup" id="b-out">백업하기</button><button data-act="restore" id="b-in">불러오기</button></div>'
       : '<p>지금은 이 기기의 이 브라우저에만 저장돼요. 브라우저 기록을 지우거나 휴대폰을 바꾸면 사라져요. 깃허브에 연결하면 저절로 저장되고, 다른 기기에서도 이어서 쓸 수 있어요.</p><button data-act="hub" id="h-in" class="main">깃허브에 연결하기</button><p>연결하지 않는다면 가끔 백업해 주세요.' + (t ? ' 마지막 백업은 ' + md(t) + '이에요.' : '') + '</p><div><button data-act="backup" id="b-out">백업하기</button><button data-act="restore" id="b-in">불러오기</button></div>')
     + '<small>기록만 하는 앱이라 먹이나 건강에 대한 조언은 하지 않아요. 아파 보이면 파충류 진료 병원에 가 주세요.</small></section>';
@@ -272,9 +272,32 @@ function coat(look, G) {
   const shape = (pts, from, c, more = '') => '<path d="' + pts.map((p) => 'M' + p.map(([u, q]) => { const t = day2(Math.max(from, Math.min(T, u))); return (G.cx(t) + q * G.wd(t)).toFixed(1) + ' ' + (G.top + t * G.step).toFixed(1); }).join('L') + 'Z').join('') + '" fill="' + c + '" stroke="' + c + '" stroke-width="2" stroke-linejoin="round"' + more + '/>';
   const turn = (f, n = 18) => Array.from({ length: n }, (_, i) => f(Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)));
   const strip = (u0, u1, mid, w, n = 36) => { const L = [], R = []; for (let i = 0; i <= n; i++) { const u = u0 + (u1 - u0) * i / n; L.push([u, mid(u) - w]); R.unshift([u, mid(u) + w]); } return L.concat(R); };
-  return look.layers.map((q) => {
+  // Painted squares, seen from above: the back runs down the middle and both flanks show, so every spot has its twin on the
+  // other side. Squares that touch melt into one soft patch, drawn as the outline of a smooth union of round drops.
+  const spots = (q) => {
+    const on = new Set(q.px), P = new Map(); m.cells.forEach((c) => { const k = c.x + ',' + c.y; if (on.has(k)) P.set(k, { x: c.x, y: c.y, u: c.u, q: Math.max(0, Math.min(0.95, (c.v / half + 1) / 2)) }); });
+    if (!P.size) return '';
+    const next = (p) => [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]].map(([a, b]) => P.get((p.x + a) + ',' + (p.y + b))).filter((n) => n && Math.abs(n.u - p.u) < 3), per = G.len / (T - hl) * G.step, drops = [], seen = new Set();
+    for (const p of P.values()) { if (seen.has(p)) continue; // one patch at a time; a small one keeps its shape on a long body
+      const g = [p]; seen.add(p); for (const a of g) next(a).forEach((n) => { if (!seen.has(n)) { seen.add(n); g.push(n); } });
+      const us = g.map((a) => a.u), mid = us.reduce((a, b) => a + b) / g.length, ext = Math.max(...us) - Math.min(...us), wide = G.wd(day2(mid)) / (2 * half), k = Math.min(1, 1.9 * wide / per), z = k + (1 - k) * Math.min(1, Math.max(0, (ext - 2.5) / 6));
+      const put2 = (u, v) => { const t = day2(mid + (u - mid) * z), w = G.wd(t); drops.push({ y: t * G.step, x: v * w, r: Math.max(g.length > 1 ? 1.6 : 2.2, Math.min(w, 24) * (g.length > 1 ? 0.2 : 0.29)) }); };
+      g.forEach((a) => { put2(a.u, a.q); next(a).forEach((n) => { if (n.y > a.y || (n.y === a.y && n.x > a.x)) for (const f of [0.25, 0.5, 0.75]) put2(a.u + (n.u - a.u) * f, a.q + (n.q - a.q) * f); }); });
+    }
+    const S2 = 1.4, y0 = Math.min(...drops.map((d) => d.y)) - 14, y1 = Math.max(...drops.map((d) => d.y)) + 14, X = Math.ceil((Math.max(...drops.map((d) => d.x)) + 12) / S2), N = Math.ceil((y1 - y0) / S2), W = 2 * X + 1, F = new Float32Array((N + 1) * W);
+    drops.forEach((d) => { for (const sg of [1, -1]) { const cx = d.x * sg / S2 + X, cy = (d.y - y0) / S2, rr = (d.r + 6) / S2; for (let r = Math.max(0, Math.floor(cy - rr)); r <= Math.min(N, cy + rr); r++) for (let c = Math.max(0, Math.floor(cx - rr)); c <= Math.min(W - 1, cx + rr); c++) F[r * W + c] += Math.exp(-1.1 * (Math.hypot((c - cx) * S2, (r - cy) * S2 * 0.85) - d.r)); } });
+    const val = (r, c) => r < 0 || c < 0 || r > N || c >= W ? -4 : Math.max(-4, Math.log(F[r * W + c] || 1e-9)), go = new Map(), key = (r, c, h) => (r * W * 2 + c * 2 + h); // edges: h 0 right, 1 down
+    const cut = {}, edge = (r, c, h) => { const k = key(r, c, h); if (!cut[k]) { const a = val(r, c), b = h ? val(r + 1, c) : val(r, c + 1), f = a / (a - b); cut[k] = [(c + (h ? 0 : f) - X) * S2, (r + (h ? f : 0)) * S2 + y0]; } return k; };
+    for (let r = 0; r < N; r++) for (let c = 0; c < W - 1; c++) { const a = val(r, c) > 0, b = val(r, c + 1) > 0, e = val(r + 1, c + 1) > 0, d = val(r + 1, c) > 0, n = a * 8 + b * 4 + e * 2 + d; if (!n || n === 15) continue;
+      const t = () => edge(r, c, 0), l = () => edge(r, c, 1), bt = () => edge(r + 1, c, 0), rt = () => edge(r, c + 1, 1), add = (x, y) => go.set(x, y);
+      ({ 1: () => add(l(), bt()), 2: () => add(bt(), rt()), 3: () => add(l(), rt()), 4: () => add(rt(), t()), 5: () => { add(l(), t()); add(rt(), bt()); }, 6: () => add(bt(), t()), 7: () => add(l(), t()), 8: () => add(t(), l()), 9: () => add(t(), bt()), 10: () => { add(t(), rt()); add(bt(), l()); }, 11: () => add(t(), rt()), 12: () => add(rt(), l()), 13: () => add(rt(), bt()), 14: () => add(bt(), l()) })[n](); }
+    let out = ''; const pt = (k) => { const [x, y] = cut[k]; return [G.cx(y / G.step) + x, G.top + y]; }, f1 = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1), half2 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    while (go.size) { const s0 = go.keys().next().value, ring = []; let k = s0; while (go.has(k)) { ring.push(pt(k)); const n = go.get(k); go.delete(k); k = n; } if (ring.length < 9) continue; const R = ring.filter((_, i) => i % 3 === 0); out += 'M' + f1(half2(R[R.length - 1], R[0])) + R.map((p, i) => 'Q' + f1(p) + ' ' + f1(half2(p, R[(i + 1) % R.length]))).join('') + 'Z'; }
+    return '<path d="' + out + '" fill="' + q.c + '" fill-rule="evenodd"/>';
+  };
+  return look.layers.map((q, li) => {
     if (q.off) return '';
-    if (q.p === 'pen') { const on = new Set(q.px); return m.cells.filter((c) => on.has(c.x + ',' + c.y)).map((c) => shape([turn((x, y) => [c.u + x * 0.62, c.v / half + y * 0.3], 12)], 0, q.c)).join(''); }
+    if (q.p === 'pen') return spots(q);
     const from = q.head || q.p === 'cap' ? 0 : hl, sp = T - from, g = sp / q.n, len = Math.max(0.4, g * q.len / 200), b = Math.max(0.12, q.wide / 100), c0 = q.side / 100, out = [];
     const mids = q.n > 1 ? Array.from({ length: q.n + 2 }, (_, k) => from + g * (k - 0.5 + (q.at - 50) / 100)) : [from + len + (sp - 2 * len) * q.at / 100];
     mids.forEach((u) => {
@@ -286,7 +309,7 @@ function coat(look, G) {
       else if (q.p === 'saddle') out.push([box((y) => 0.62 + 0.38 * Math.abs(y))]);
       else if (q.p === 'line' || q.p === 'belly') out.push([strip(u - len, u + len, () => c0, b)]);
       else if (q.p === 'wave') out.push([strip(u - len, u + len, (z) => c0 + Math.sin(z * 1.1) * b * 0.6, b * 0.36, 60)]);
-      else if (q.p === 'grain') { let z = 7; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, n = Math.round(90 * len / T); for (let i = 0; i < n; i++) { const x = u - len + rnd() * 2 * len, y = c0 + (rnd() * 2 - 1) * b; out.push([turn((p, w) => [x + p * 0.32, y + w * 0.17], 8)]); } }
+      else if (q.p === 'grain') { let z = 7 + 1000 * look.layers.slice(0, li).filter((o) => o.p === 'grain').length; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, n = Math.round(90 * len / T); for (let i = 0; i < n; i++) { const x = u - len + rnd() * 2 * len, y = c0 + (rnd() * 2 - 1) * b; out.push([turn((p, w) => [x + p * 0.32, y + w * 0.17], 8)]); } }
       else out.push([box(() => 1)]);
     });
     return out.map((p) => shape(p, from, q.c, ' fill-rule="evenodd"')).join('');
@@ -621,6 +644,18 @@ const keep = () => { W.hist.push(JSON.stringify([W.look, W.bg, W.scene])); if (W
 const layerAt = () => W && /^\d+$/.test(W.sel) ? W.look.layers[+W.sel] : null;
 const colourOf = () => W.sel === 'base' ? W.look.base : W.sel === 'eye' ? W.look.eye : W.sel === 'bg' ? W.bg : layerAt()?.c;
 function paint(c) { if (W.sel === 'base') W.look.base = c; else if (W.sel === 'eye') W.look.eye = c; else if (W.sel === 'bg') W.bg = c; else if (layerAt()) layerAt().c = c; }
+// A colour nobody wears yet, so that a new layer shows. (Her own colours first.)
+const unworn = () => { const worn = [W.look.base, W.look.eye, ...W.look.layers.map((q) => q.c)]; return [...mine, '#c8553d', ...BASICS].find((c) => !worn.includes(c)) || '#c8553d'; };
+// "One more" must not lie exactly on the first, or changing its colour would look like changing both.
+function beside(q) {
+  const x = copyOf(q); delete x.off;
+  if (x.p === 'grain') return x; // DRESS scatters every further grain layer over other squares
+  if (x.n > 1) { x.at = x.at >= 50 ? x.at - 50 : x.at + 50; if (x.len > 50) x.len = Math.round(x.len * 0.6); } // into the gaps
+  else if (x.p === 'wave' || (x.wide <= 60 && x.p !== 'cap')) x.side = Math.abs(x.side) >= 20 ? -x.side : 60; // to the other side
+  else if (x.len <= 70) x.at = x.at < 50 ? Math.min(100, x.at + x.len + 8) : Math.max(0, x.at - x.len - 8); // further along
+  else { x.len = 45; x.at = 100; }
+  return x;
+}
 const BOX = [28, 21];
 function mirror() {
   const d = DRESS.dressed(W.look), ox = (BOX[0] - d.W) >> 1, oy = (BOX[1] - d.H) >> 1, pen = layerAt()?.p === 'pen';
@@ -635,10 +670,10 @@ function tuner() { // what opens under the chosen row
   const c = colourOf(), q = layerAt(), own = mine.includes(c);
   return '<div class="tune"><div class="hexs"><input type="color" id="w-col" data-w="col" value="' + c + '" aria-label="색 고르기"><label><span>#</span><input id="w-hex" data-w="hex" value="' + c.slice(1).toUpperCase() + '" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="색상코드"></label><button id="w-keep" data-act="' + (own ? 'wdrop' : 'wkeep') + '">' + (own ? '내 색에서 빼기' : '내 색에 추가') + '</button></div>'
     + '<div class="sws">' + [...mine, ...BASICS.filter((x) => !mine.includes(x))].map((x, i) => '<button id="ws-' + i + '" data-act="wsw" data-c="' + x + '" class="' + (i < mine.length ? 'mine' : '') + '" style="background:' + x + '" aria-label="' + (i < mine.length ? '내 색 ' : '') + x + '" aria-pressed="' + (x === c) + '"></button>').join('') + '</div>'
-    + (!q ? '' : q.p === 'pen' ? '<p>위 그림을 눌러 한 칸씩 칠해요. 칠한 칸을 다시 누르면 지워져요.</p>'
+    + (!q ? '' : q.p === 'pen' ? '<p>위 그림을 눌러 한 칸씩 칠해요. 칠한 칸을 다시 누르면 지워져요. 색을 바꾸면 여기에 찍은 칸이 모두 바뀌어요.</p><button class="plus" id="w-more" data-act="wdup">다른 색으로 더 찍기</button>'
       : slide('len', '길이', q.len, 1, 100) + slide('wide', '굵기', q.wide, 5, 100) + (['line', 'belly', 'wave', 'grain', 'cap', 'patch'].includes(q.p) ? '' : slide('n', '개수', q.n, 1, 24)) + slide('at', '앞뒤로', q.at, 0, 100) + slide('side', '옆으로', q.side, -100, 100)
         + (q.p === 'cap' ? '' : toggle('w-head', 'whead', q.head, '머리에도 입히기', '')) + '<p>위 그림에서 뱀을 문질러도 무늬가 따라 움직여요.</p>')
-    + (q ? '<div class="acts3"><button id="w-up" data-act="wmove" data-n="1"' + (+W.sel >= W.look.layers.length - 1 ? ' disabled' : '') + '>위로 덮기</button><button id="w-dn" data-act="wmove" data-n="-1"' + (+W.sel < 1 ? ' disabled' : '') + '>아래로 깔기</button><button id="w-dup" data-act="wdup">하나 더</button><button id="w-del" data-act="wdel">지우기</button></div>' : '') + '</div>';
+    + (q ? '<div class="acts3' + (q.p === 'pen' ? ' few' : '') + '"><button id="w-up" data-act="wmove" data-n="1"' + (+W.sel >= W.look.layers.length - 1 ? ' disabled' : '') + '>위로 덮기</button><button id="w-dn" data-act="wmove" data-n="-1"' + (+W.sel < 1 ? ' disabled' : '') + '>아래로 깔기</button>' + (q.p === 'pen' ? '' : '<button id="w-dup" data-act="wdup">하나 더</button>') + '<button id="w-del" data-act="wdel">지우기</button></div>' : '') + '</div>';
 }
 function dress() {
   const s = sn(S.id); if (!s) { put($('w-list'), '<p class="lead">' + (ready ? '이 뱀을 찾지 못했어요.' : '불러오는 중이에요…') + '</p>'); $('w-save').disabled = true; return; }
@@ -647,12 +682,12 @@ function dress() {
   const row = (id, name, c, off, btn = '') => '<div class="lay' + (W.sel === id ? ' on' : '') + (off ? ' off' : '') + '"><button class="nm" id="wl-' + id + '" data-act="wsel" data-id="' + id + '" aria-expanded="' + (W.sel === id) + '"><i style="background:' + c + '"></i>' + name + '</button>' + btn + '</div>' + (W.sel === id ? tuner() : ''), L = W.look.layers;
   const html = '<section class="ward"><h2>겹쳐 입기</h2><p>위에 있는 옷이 아래 옷을 덮어요. 누르면 색과 크기를 바꿀 수 있어요.</p><button class="plus" id="w-plus" data-act="wadd" aria-expanded="' + W.add + '">무늬 더하기</button>'
     + (W.add ? '<div class="pats">' + Object.entries(DRESS.PAT).map(([k, p]) => '<button class="tile" id="wp-' + k + '" data-act="wpat" data-k="' + k + '">' + draws(DRESS.dressed({ body: 'ball', build: 2, base: '#fffdf3', eye: '#2a1a12', layers: [DRESS.layer(k, '#c8553d', k === 'pen' ? { px: ['7,10', '8,10', '6,11', '9,11', '7,12', '8,12', '14,6', '15,7'] } : {})] }), 58) + p[0] + '</button>').join('') + '</div>' : '')
-    + row('eye', '눈', W.look.eye) + L.map((q, i) => row(String(i), DRESS.PAT[q.p][0], q.c, q.off, '<button class="hide" id="wh-' + i + '" data-act="whide" data-i="' + i + '" aria-pressed="' + !!q.off + '">' + (q.off ? '보이기' : '숨기기') + '</button>')).reverse().join('') + row('base', '바탕', W.look.base) + '</section>'
+    + row('eye', '눈', W.look.eye) + L.map((q, i) => row(String(i), DRESS.PAT[q.p][0] + (L.filter((z) => z.p === q.p).length > 1 ? ' ' + L.slice(0, i + 1).filter((z) => z.p === q.p).length : ''), q.c, q.off, '<button class="hide" id="wh-' + i + '" data-act="whide" data-i="' + i + '" aria-pressed="' + !!q.off + '">' + (q.off ? '보이기' : '숨기기') + '</button>')).reverse().join('') + row('base', '바탕', W.look.base) + '</section>'
     + '<section class="ward"><h2>몸</h2><div class="three">' + BUILDS.map((n, i) => '<button class="tile" id="wb-' + i + '" data-act="wbuild" data-i="' + i + '" aria-pressed="' + (W.look.build === i) + '">' + draws(DRESS.dressed({ ...W.look, build: i }), 74) + n + '</button>').join('') + '</div>'
     + (s.species === 'etc' || W.look.body !== s.species ? '<h3>닮은 몸</h3><div class="pats">' + Object.keys(DRESS.SET).map((k) => '<button class="tile" id="wk-' + k + '" data-act="wbody" data-k="' + k + '" aria-pressed="' + (W.look.body === k) + '">' + draws(DRESS.dressed({ ...W.look, body: k }), 58) + NAMES[k] + '</button>').join('') + '</div>' : '')
     + '<h3>기본 옷으로 갈아입기</h3><div class="three">' + DRESS.SET[W.look.body].map((p, i) => '<button class="tile" id="wo-' + i + '" data-act="wset" data-i="' + i + '">' + draws(DRESS.dressed({ ...DRESS.preset(W.look.body, i), build: W.look.build }), 74) + p[0] + '</button>').join('') + '</div></section>'
     + '<section class="ward"><h2>방</h2><div class="three">' + ROOMS.map(([k, n]) => '<button class="tile" id="wm-' + k + '" data-act="wroom" data-k="' + k + '" aria-pressed="' + (W.scene === k) + '">' + scene({ ...s, look: W.look, scene: k }) + n + '</button>').join('') + '</div>' + row('bg', '이름표 색', W.bg) + '</section>';
-  if (W.hold) return; if (document.activeElement?.id === 'w-hex') return; put($('w-list'), html);
+  if (W.hold) return; put($('w-list'), html);
 }
 function tune(t) { // a slider or a colour being changed
   const k = t.dataset.w, q = layerAt(); let c = '';
@@ -675,10 +710,10 @@ const WARDROBE = {
   bring: async () => { const id = 's' + Date.now().toString(36), k = N.kind, look = DRESS.preset(k), name = N.name.trim().slice(0, 10) || '새 뱀', long = { ball: 20, boa: 24, rat: 24, corn: 22, king: 20, milk: 18 }[k] || 16; const ok = await write(() => db.doc('snakes/' + id).set({ name, species: k, sex: '', morph: '', home: '', scene: 'cave', look, bg: ['#f0b765', '#9db7c4', '#eaa7a4', '#c4b5d6', '#c9d3a0', '#f2cf6b'][snakes.length % 6], len: long, w: THICK[look.build], order: Math.max(0, ...snakes.map((s) => s.order || 0)) + 1, ageM: 0, ageOn: today(), ageUnit: '개월', arrived: '', animal: 'rat', feedDays: 0 }), name + ', 어서 와요!'); if (ok) { W = null; go('dress', id); } },
   dress: (b) => { if (W?.id === b.dataset.id && !dirty()) W = null; go('dress', b.dataset.id); },
   wsel: (b) => { W.hold = ''; W.sel = W.sel === b.dataset.id ? '' : b.dataset.id; dress(); }, wadd: () => { W.add = !W.add; dress(); },
-  wpat: step((b) => { if (W.look.layers.length >= 20) return toast('옷은 스무 겹까지 입을 수 있어요'); const c = colourOf() && W.sel !== 'base' && W.sel !== 'bg' ? colourOf() : [...mine, '#c8553d', '#4a3222'].find((x) => x !== W.look.base); W.look.layers.push(DRESS.layer(b.dataset.k, c)); W.sel = String(W.look.layers.length - 1); W.add = false; }),
+  wpat: step((b) => { if (W.look.layers.length >= 20) return toast('옷은 스무 겹까지 입을 수 있어요'); W.look.layers.push(DRESS.layer(b.dataset.k, unworn())); W.sel = String(W.look.layers.length - 1); W.add = false; }),
   whide: step((b) => { const q = W.look.layers[+b.dataset.i]; if (q.off) delete q.off; else q.off = true; }), whead: step(() => { layerAt().head = !layerAt().head; }),
   wmove: step((b) => { const L = W.look.layers, i = +W.sel, j = i + +b.dataset.n; if (!L[j]) return; [L[i], L[j]] = [L[j], L[i]]; W.sel = String(j); }),
-  wdup: step(() => { if (W.look.layers.length < 20) { W.look.layers.splice(+W.sel + 1, 0, copyOf(layerAt())); W.sel = String(+W.sel + 1); } }), wdel: step(() => { W.look.layers.splice(+W.sel, 1); W.sel = ''; }),
+  wdup: (b) => { if (W.look.layers.length >= 20) return toast('옷은 스무 겹까지 입을 수 있어요'); const pen = layerAt().p === 'pen'; step(() => { W.look.layers.splice(+W.sel + 1, 0, pen ? DRESS.layer('pen', unworn()) : beside(layerAt())); W.sel = String(+W.sel + 1); })(b); }, wdel: step(() => { W.look.layers.splice(+W.sel, 1); W.sel = ''; }),
   wsw: step((b) => paint(b.dataset.c)), wkeep: () => { const c = colourOf(); return savePal([c, ...mine].slice(0, 40), '내 색에 넣었어요').then(dress); }, wdrop: () => { const c = colourOf(); return savePal(mine.filter((x) => x !== c), '내 색에서 뺐어요').then(dress); },
   wbuild: step((b) => { W.look.build = +b.dataset.i; }), wbody: step((b) => { W.look.body = b.dataset.k; }), wset: step((b) => { W.look = { ...DRESS.preset(W.look.body, +b.dataset.i), build: W.look.build }; W.sel = ''; }), wroom: step((b) => { W.scene = b.dataset.k; }),
   wundo: () => { const x = W.hist.pop(); if (!x) return; [W.look, W.bg, W.scene] = JSON.parse(x); W.hold = ''; if (/^\d+$/.test(W.sel) && !layerAt()) W.sel = ''; dress(); },
